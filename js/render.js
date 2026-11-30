@@ -471,6 +471,49 @@ function viewPerson(p) {
       '<div style="font-size:22px;margin-bottom:6px">🧾</div>' + (UI.q ? '검색 결과가 없어요' : '이 달 내역이 없어요') + '</div>';
   }
   html += '</section>';
+
+  /* 진행 중인 할부 내역 (전체 결제액 대비 남은 할부 잔액 게이지 + 마지막 결제일) */
+  var today = todayISO();
+  var instItems = [];
+  var instRemTotal = 0;
+  for (var ii = 0; ii < DB.txns.length; ii++) {
+    var it = DB.txns[ii];
+    if (it.type !== 'expense' || !(num(it.inst) > 1)) continue;
+    if (cardOwnerName(it.method) !== p && it.owner !== p) continue;
+    var icard = CARD_BY_NAME[it.method];
+    var icfg = icard ? cardCfg(icard.id) : null;
+    var iparts = instParts(it);
+    var remAmt = 0, remCnt = 0;
+    for (var kk = 0; kk < iparts.length; kk++) {
+      var pDate = icfg ? cycleRange(icfg, iparts[kk].date).pay : iparts[kk].date;
+      if (!pDate || pDate >= today) { remAmt += iparts[kk].amount; remCnt++; }
+    }
+    if (remAmt <= 0) continue;
+    var lastPart = iparts[iparts.length - 1];
+    var lastPay = icfg ? cycleRange(icfg, lastPart.date).pay : lastPart.date;
+    instRemTotal += remAmt;
+    instItems.push({ t: it, remAmt: remAmt, remCnt: remCnt, lastPay: lastPay, monthly: lastPart.amount });
+  }
+  instItems.sort(function (a, b) { return a.lastPay < b.lastPay ? -1 : (a.lastPay > b.lastPay ? 1 : 0); });
+
+  html += '<section class="cardbox" style="margin-top:12px">' +
+    '<div class="cbhead"><span class="nm">📆 진행 중인 할부</span>' +
+      '<span class="tag">' + (instItems.length ? instItems.length + '건 · 잔액 ' + comma(instRemTotal) + '원' : '없음') + '</span></div>';
+  if (instItems.length) {
+    instItems.forEach(function (x) {
+      var title = x.t.memo || (x.t.sub || x.t.cat);
+      var lastDot = String(x.lastPay || '').replace(/-/g, '.');
+      html += '<div class="cc" data-act="edit" data-id="' + esc(x.t.id) + '" style="cursor:pointer">' +
+        '<div class="cch"><b>' + esc(title) + '</b><span class="cd">' + esc(x.t.method) + ' · ' + x.t.inst + '개월</span></div>' +
+        miniGauge('남은 할부 잔액', x.remAmt, x.t.amount) +
+        '<div class="mnote">마지막 할부 결제일 <b>' + esc(lastDot) + '</b> · 남은 ' + x.remCnt + '회 (월 ' + comma(x.monthly) + '원)</div>' +
+      '</div>';
+    });
+  } else {
+    html += '<div class="mnote" style="padding:6px 0">진행 중인 카드 할부가 없어요</div>';
+  }
+  html += '</section>';
+
   return html;
 }
 
