@@ -200,10 +200,11 @@ function viewMain() {
   html += '<div class="hint" style="margin:6px 0 0">수입 − 지출 − 저축 = 여유자금 (부부 공동 기준)</div>';
   html += '</div></section>';
 
-  /* 간편 입력 */
-  html += '<div class="quickrow">' +
-    '<button class="quickadd" data-act="quick-add">➕ 지출 입력 <small>3초면 끝</small></button>' +
-    '<button class="quickghost" data-act="quick-income">수입·저축</button>' +
+  /* 간편 입력 (지출 · 수입 · 저축 1:1:1 비율) */
+  html += '<div class="quickrow" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">' +
+    '<button class="quickadd" data-act="quick-add" style="flex:none;width:100%;justify-content:center;padding:12px 6px;font-size:13px">➕ 지출</button>' +
+    '<button class="quickghost" data-act="quick-income" style="flex:none;width:100%;justify-content:center;padding:12px 6px;font-size:13px">💰 수입</button>' +
+    '<button class="quickghost" data-act="quick-saving" style="flex:none;width:100%;justify-content:center;padding:12px 6px;font-size:13px">🏦 저축</button>' +
   '</div>';
 
   /* 검색 결과 */

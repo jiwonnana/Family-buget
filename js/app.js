@@ -644,6 +644,7 @@ document.addEventListener('click', function (e) {
     return;
   }
   if (act === 'quick-income') { openEditor({ tab: UI.tab, type: 'income' }); return; }
+  if (act === 'quick-saving') { openEditor({ tab: UI.tab, type: 'saving' }); return; }
   if (act === 'add') { openEditor({ tab: UI.tab, type: 'expense', split: el.getAttribute('data-split') || 'personal' }); return; }
   if (act === 'add-cat') { openEditor({ tab: UI.tab, type: 'expense', cat: el.getAttribute('data-cat') }); return; }
   if (act === 'edit') { openEditor({ id: el.getAttribute('data-id') }); return; }
