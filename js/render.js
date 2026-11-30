@@ -200,7 +200,7 @@ function viewMain() {
       '<span class="num"><b>' + comma(spent) + '</b>원' + (bud > 0 ? ' / ' + comma(bud) : '') + '</span>' +
       '<span class="chev">▶</span></button>';
     html += '<div class="catbar"><div class="track"><div class="fill" style="width:' + (bud > 0 ? clamp(r, 0, 100) : 0) + '%;background:linear-gradient(90deg,' + col[0] + ',' + col[1] + ')"></div></div>' +
-      '<div class="note"><span>' + (bud > 0 ? pct(r) + (r >= 100 ? ' · 초과 ' + comma(spent - bud) + '원' : ' · 남은 ' + comma(bud - spent) + '원') : '예산 미설정') + '</span>' +
+      '<div class="catnote"><span>' + (bud > 0 ? pct(r) + (r >= 100 ? ' · 초과 ' + comma(spent - bud) + '원' : ' · 남은 ' + comma(bud - spent) + '원') : '예산 미설정') + '</span>' +
       '<span>' + (exp > 0 ? '지출의 ' + pct((spent / exp) * 100) : '') + '</span></div></div>';
 
     if (isOpen) {
