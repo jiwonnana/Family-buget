@@ -122,7 +122,7 @@ function subRows(list, cat, colorFor) {
     return '<div class="subrow' + (v ? '' : ' zero') + '">' +
       '<span class="sn">' + esc(s) + '</span>' +
       '<span class="sb"><i style="width:' + clamp(share, 0, 100) + '%;background:linear-gradient(90deg,' + col[0] + ',' + col[1] + ')"></i></span>' +
-      '<b>' + comma(v) + '</b></div>';
+      '<b>' + comma(v) + '원</b></div>';
   }).join('') + '</div>';
 }
 
@@ -197,7 +197,7 @@ function viewMain() {
       '<div class="fitem exp">− 지출<b>' + comma(exp) + '</b></div>' +
       '<div class="fitem sav">− 저축<b>' + comma(sav) + '</b></div>' +
     '</div>';
-  html += '<div class="hint" style="margin:6px 0 0">입금 − 지출 − 저축 = 여유자금 (부부 공동 기준 · 개인지출 제외)</div>';
+  html += '<div class="hint" style="margin:6px 0 0">입금 − 지출 − 저축 = 여유자금 (부부 공동 기준)</div>';
   html += '</div></section>';
 
   /* 간편 입력 */
