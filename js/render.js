@@ -382,8 +382,9 @@ function viewPerson(p) {
 
   var html = '';
 
-  /* 다음 달 총 결제예정액 (보유 신용카드 이번 결제주기 합계) */
-  var nextMon = (Number(todayISO().slice(5, 7)) % 12) + 1;
+  /* 다음 달 총 결제예정액 (보유 신용카드 해당 월 결제주기 합계) */
+  var curYm = todayISO().slice(0, 7);
+  var nextMon = (Number(ym.slice(5, 7)) % 12) + 1;
   var billingTotal = 0;
   var billingDetails = [];
   var ccHtml = '';
@@ -391,7 +392,8 @@ function viewPerson(p) {
     var cfg = cardCfg(c.id) || defaultCardCfg(c);
     var totalLimit = num(cfg.totalLimit), monthLimit = num(cfg.monthLimit);
     var usedAll = num(cfg.priorUsed) + cardUsageAll(c.name);
-    var cyc = cardUsageCycle(c.name);
+    var refDate = (ym === curYm) ? todayISO() : isoOnDay(ym, clamp(num(cfg.startDay) || 1, 1, 28));
+    var cyc = cardUsageCycle(c.name, refDate);
     billingTotal += cyc.used;
     billingDetails.push({ short: c.name.replace(name + ' ', ''), amt: cyc.used });
     ccHtml += '<div class="cc">' +
