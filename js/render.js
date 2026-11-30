@@ -310,6 +310,28 @@ function viewMain() {
       '</div></div></section>';
   }
 
+  /* 적금 카드 */
+  var si = DB.savingInfo;
+  if (si && si.name) {
+    var sStart = new Date(si.start + 'T00:00:00'), sEnd = new Date(si.end + 'T00:00:00'), sNow = new Date(todayISO() + 'T00:00:00');
+    var totDays = Math.max(1, Math.round((sEnd - sStart) / 86400000));
+    var passDays = clamp(Math.round((sNow - sStart) / 86400000), 0, totDays);
+    var remDays = Math.max(0, Math.round((sEnd - sNow) / 86400000));
+    var sPct = (passDays / totDays) * 100;
+    html += '<section class="sec"><div class="fundcard" style="background:linear-gradient(135deg,#F3F8F1,#FAFDF8);border-color:#D7E6D2">' +
+      '<div class="fundtop">🏦 ' + esc(si.name) + ' · 연 ' + si.rate + '%</div>' +
+      '<div class="fundgrid">' +
+        '<div class="f">현 납입액<b>' + comma(si.balance) + '원</b></div>' +
+        '<div class="f">만기일<b>' + esc(si.end.replace(/-/g, '.')) + '</b></div>' +
+        '<div class="f">남은 기간<b style="color:#5C8A55">D-' + remDays + '</b></div>' +
+      '</div>' +
+      '<div class="mg" style="margin-top:8px">' +
+        '<div class="mgl"><span class="k">만기 진행률</span><b>' + si.start.replace(/-/g, '.') + ' ~ ' + si.end.replace(/-/g, '.') + '</b><em style="color:#5C8A55">' + pct(sPct) + '</em></div>' +
+        '<div class="mtrack"><div class="mfill" style="width:' + clamp(sPct, 0, 100) + '%;background:linear-gradient(90deg,#A9CAA0,#5C8A55)"></div></div>' +
+      '</div>' +
+    '</div></section>';
+  }
+
   html += '<p class="hint">중분류를 누르면 <b>소분류 소계 · 결제수단별 합계 · 내역</b>이 펼쳐져요. 금액을 누르면 수정할 수 있어요. 개인지출은 이 게이지에 들어가지 않아요.</p>';
   return html;
 }
