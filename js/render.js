@@ -65,7 +65,8 @@ function renderChrome() {
   var all = monthTxns(ym), sh = all.filter(isShared);
   document.getElementById('monthBtn').textContent = ymShort(ym);
   document.getElementById('subMonth').textContent = ymLabel(ym);
-  document.getElementById('subRoom').textContent = '공유 방 ' + roomId;
+  document.getElementById('subRoom').textContent = '부부 공유';
+  document.getElementById('subRoom').title = '방 코드: ' + roomId;
   ['main', 'couple', 'jehun', 'jiwon'].forEach(function (k) {
     var el = document.getElementById('tabAmt' + k.charAt(0).toUpperCase() + k.slice(1));
     if (!el) return;
