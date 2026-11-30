@@ -105,6 +105,7 @@ function defaultDoc() {
     settings: defaultSettings(),
     txns: [],
     fund: { principal: 0, weeks: [] },
+    savingInfo: null,
     deleted: [],
     updatedAt: null
   };
@@ -261,6 +262,15 @@ function ensureDoc(d) {
     }).map(function (w) {
       return { d: String(w.d), r: num(w.r), mode: (w.mode === 'cum' ? 'cum' : 'weekly') };
     }).sort(function (a, b) { return a.d < b.d ? -1 : 1; }) : [];
+  }
+  if (d.savingInfo && typeof d.savingInfo === 'object') {
+    out.savingInfo = {
+      name: String(d.savingInfo.name || '').slice(0, 80),
+      start: String(d.savingInfo.start || ''),
+      end: String(d.savingInfo.end || ''),
+      balance: num(d.savingInfo.balance),
+      rate: num(d.savingInfo.rate)
+    };
   }
   out.deleted = Array.isArray(d.deleted) ? d.deleted.filter(function (x) { return x && x.id; }).slice(-400) : [];
   out.updatedAt = d.updatedAt || null;
