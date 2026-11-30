@@ -160,20 +160,26 @@ function isoOnDay(ym, day) {
   return ym + '-' + pad2(clamp(day, 1, daysInMonth(ym)));
 }
 
-/* 카드 결제주기: 시작일 ~ 다음 달 결제일 */
+/* 카드 결제주기: 시작일 ~ 이용마감일(다음 달 시작일-1, 1일 시작이면 해당 월 말일), 결제일은 다음 달 statementDay */
 function cycleRange(card, refISO) {
   var ref = refISO || todayISO();
   var d = new Date(ref + 'T12:00:00');
   var s = clamp(num(card && card.startDay) || 1, 1, 28);
-  var e = clamp(num(card && card.statementDay) || 14, 1, 28);
+  var payDay = clamp(num(card && card.statementDay) || 14, 1, 28);
   var y = d.getFullYear(), m = d.getMonth(), day = d.getDate();
-  var start, end;
-  if (day >= s) { start = new Date(y, m, s); end = new Date(y, m + 1, e); }
-  else { start = new Date(y, m - 1, s); end = new Date(y, m, e); }
-  return {
-    start: start.getFullYear() + '-' + pad2(start.getMonth() + 1) + '-' + pad2(start.getDate()),
-    end: end.getFullYear() + '-' + pad2(end.getMonth() + 1) + '-' + pad2(end.getDate())
-  };
+  var start, end, pay;
+  if (s === 1) {
+    start = new Date(y, m, 1);
+    end = new Date(y, m + 1, 0);
+    pay = new Date(y, m + 1, payDay);
+  } else {
+    var baseY = y, baseM = (day >= s) ? m : (m - 1);
+    start = new Date(baseY, baseM, s);
+    end = new Date(baseY, baseM + 1, s - 1);
+    pay = new Date(baseY, baseM + 1, payDay);
+  }
+  function fmt(dt) { return dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate()); }
+  return { start: fmt(start), end: fmt(end), pay: fmt(pay) };
 }
 function inRange(iso, a, b) { return iso >= a && iso <= b; }
 

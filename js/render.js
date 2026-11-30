@@ -400,7 +400,7 @@ function viewPerson(p) {
       '<div class="cch"><b>' + esc(c.name) + '</b><span class="cd">결제일 ' + (cfg.statementDay || '-') + '일</span></div>' +
       miniGauge('① 총 이용한도', usedAll, totalLimit) +
       miniGauge('② 이번 결제주기', cyc.used, monthLimit) +
-      '<div class="mnote">' + (cyc.range ? md(cyc.range.start) + ' ~ ' + md(cyc.range.end) + ' 이용분 · 결제일 ' + md(cyc.range.end) : '결제일·이용기간을 설정해 주세요') +
+      '<div class="mnote">' + (cyc.range ? md(cyc.range.start) + ' ~ ' + md(cyc.range.end) + ' 이용분 · 결제일 ' + md(cyc.range.pay || cyc.range.end) : '결제일·이용기간을 설정해 주세요') +
         (num(cfg.priorUsed) ? ' · 기존 누적 ' + comma(cfg.priorUsed) + '원 포함' : '') + '</div>' +
     '</div>';
   });
