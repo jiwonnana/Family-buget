@@ -395,8 +395,7 @@ function viewCouple() {
 
   html += '<section class="cardbox" style="margin-bottom:12px">' +
     '<div class="cbhead"><span class="nm">💰 현재 모은 금액</span>' +
-      '<div style="display:flex;align-items:center;gap:8px"><b style="font-size:17px;color:var(--ink,#2d241e)">' + comma(aTotal) + '원</b>' +
-      '<button class="copybtn" data-act="edit-military">군인공제회 수정</button></div></div>';
+      '<b style="font-size:17px;color:var(--ink,#2d241e)">' + comma(aTotal) + '원</b></div>';
   aList.forEach(function (item) {
     var share = aTotal > 0 ? (item.val / aTotal) * 100 : 0;
     html += '<div class="subrow' + (item.val ? '' : ' zero') + '" style="padding:7px 0">' +
