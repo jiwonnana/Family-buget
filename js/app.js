@@ -495,8 +495,10 @@ function openAssetItemModal(kind, id) {
       '<label class="field" style="flex:1"><span>평가금액 (원)</span><input id="ae-val" inputmode="numeric" value="' + (item ? comma(item.value) : '') + '"></label></div>';
     h += '<label class="field"><span>단순수익률 (%) · 비워두면 자동계산</span><input id="ae-rate" inputmode="decimal" value="' + (item && item.rate ? item.rate : '') + '" placeholder="-5.34"></label>';
   } else {
-    h += '<div class="io2"><label class="field" style="flex:1"><span>현재 순자산 (원)</span><input id="ae-bal" inputmode="numeric" value="' + (item ? comma(item.balance) : '') + '"></label>' +
-      '<label class="field" style="flex:0 0 36%"><span>평가손익률 (%)</span><input id="ae-rate" inputmode="decimal" value="' + (item && item.rate ? item.rate : '') + '" placeholder="-1.74"></label></div>';
+    h += '<div class="io2"><label class="field" style="flex:1"><span>보유수량 (주)</span><input id="ae-qty" inputmode="numeric" value="' + (item && item.qty ? comma(item.qty) : '') + '" placeholder="159"></label>' +
+      '<label class="field" style="flex:1"><span>매입금액 (원)</span><input id="ae-buy" inputmode="numeric" value="' + (item && item.buyAmt ? comma(item.buyAmt) : '') + '" placeholder="1,724,400"></label></div>';
+    h += '<div class="io2"><label class="field" style="flex:1"><span>평가금액 (원)</span><input id="ae-bal" inputmode="numeric" value="' + (item ? comma(item.balance) : '') + '" placeholder="1,762,515"></label>' +
+      '<label class="field" style="flex:0 0 36%"><span>수익률 (%)</span><input id="ae-rate" inputmode="decimal" value="' + (item && item.rate ? item.rate : '') + '" placeholder="자동계산"></label></div>';
   }
   h += '<button class="widebtn solid" data-act="asset-save" style="margin-top:12px">저장</button>';
   if (item) h += '<button class="widebtn" data-act="asset-del" style="color:#C44E44;border-color:#F3C6C3">삭제</button>';
@@ -557,7 +559,12 @@ function saveAssetItemModal() {
     else DB.fundAccounts.push(fobj);
   } else {
     DB.pensionAccounts = DB.pensionAccounts || [];
-    var pobj = { id: id || 'pen_' + uid(), name: nm, status: st, balance: num((document.getElementById('ae-bal') || {}).value), rate: num((document.getElementById('ae-rate') || {}).value), date: todayISO(), memo: '' };
+    var pQty = num((document.getElementById('ae-qty') || {}).value);
+    var pBuy = num((document.getElementById('ae-buy') || {}).value);
+    var pBal = num((document.getElementById('ae-bal') || {}).value);
+    var pRt = num((document.getElementById('ae-rate') || {}).value);
+    if (!pRt && pBuy > 0) pRt = Number((((pBal - pBuy) / pBuy) * 100).toFixed(2));
+    var pobj = { id: id || 'pen_' + uid(), name: nm, status: st, qty: pQty, buyAmt: pBuy, balance: pBal, rate: pRt, date: todayISO(), memo: '' };
     if (id) { var i3 = DB.pensionAccounts.findIndex(function (x) { return x.id === id; }); if (i3 >= 0) DB.pensionAccounts[i3] = pobj; }
     else DB.pensionAccounts.push(pobj);
   }

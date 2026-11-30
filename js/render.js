@@ -445,19 +445,28 @@ function viewCouple() {
   } else if (at === 'pension') {
     var pArr = DB.pensionAccounts || [];
     if (!pArr.length) {
-      html += '<div class="mnote" style="padding:10px 0;text-align:center">등록된 연금저축이 없어요. <b>+ 추가</b>를 눌러 등록해 보세요.</div>';
+      html += '<div class="mnote" style="padding:10px 0;text-align:center">등록된 연금저축 종목이 없어요. <b>+ 추가</b>를 눌러 등록해 보세요.</div>';
     } else {
       pArr.forEach(function (x) {
         var st = x.status || 'active';
-        var r = num(x.rate);
+        var buy = num(x.buyAmt), val = num(x.balance), qty = num(x.qty);
+        var avg = qty > 0 && buy > 0 ? Math.round(buy / qty) : 0;
+        var diff = buy > 0 ? (val - buy) : 0;
+        var r = buy > 0 ? ((val - buy) / buy) * 100 : num(x.rate);
         html += '<div class="cc" style="opacity:' + (st === 'active' ? '1' : '0.68') + '">' +
           '<div class="cch" data-act="asset-edit" data-kind="pension" data-id="' + esc(x.id) + '" style="cursor:pointer">' +
             '<b>' + esc(x.name) + ' <span class="pay" style="' + statusStyle[st] + ';border:0;font-size:10px">' + statusLabel[st] + '</span></b>' +
             '<span class="cd">수정 ▸</span></div>' +
           '<div class="mgl" data-act="asset-edit" data-kind="pension" data-id="' + esc(x.id) + '" style="cursor:pointer">' +
-            '<span class="k">순자산</span><b>' + comma(x.balance) + '원</b>' +
-            (r ? '<em style="color:' + (r >= 0 ? '#5C8A55' : '#D05348') + '">' + (r >= 0 ? '+' : '') + r.toFixed(2) + '%</em>' : '') + '</div>' +
-          (st === 'active' ? '<div style="margin-top:8px;text-align:right"><button class="copybtn" data-act="asset-deposit" data-kind="pension" data-id="' + esc(x.id) + '">+ 납입(저축 연동)</button></div>' : '') +
+            '<span class="k">평가금액</span><b>' + comma(val) + '원</b>' +
+            (buy > 0 ? '<i>매입 ' + comma(buy) + '원</i>' : '') +
+            (buy > 0 || r ? '<em style="color:' + (r >= 0 ? '#5C8A55' : '#D05348') + '">' + (r >= 0 ? '+' : '') + r.toFixed(2) + '%</em>' : '') +
+          '</div>' +
+          (qty > 0 || buy > 0 ? '<div class="mnote">' +
+            (qty > 0 ? comma(qty) + '주' + (avg ? ' · 평균 ' + comma(avg) + '원' : '') : '') +
+            (buy > 0 ? (qty > 0 ? ' · ' : '') + '평가손익 ' + (diff >= 0 ? '+' : '') + comma(diff) + '원' : '') +
+          '</div>' : '') +
+          (st === 'active' ? '<div style="margin-top:8px;text-align:right"><button class="copybtn" data-act="asset-deposit" data-kind="pension" data-id="' + esc(x.id) + '">+ 매수/납입(저축 연동)</button></div>' : '') +
         '</div>';
       });
     }

@@ -294,7 +294,12 @@ function ensureDoc(d) {
     return { id: String(x.id), name: String(x.name || '펀드'), principal: num(x.principal), value: num(x.value), rate: num(x.rate), date: String(x.date || ''), status: cleanStatus(x.status), memo: String(x.memo || '') };
   }) : [];
   out.pensionAccounts = Array.isArray(d.pensionAccounts) ? d.pensionAccounts.filter(function (x) { return x && x.id; }).map(function (x) {
-    return { id: String(x.id), name: String(x.name || '연금저축펀드'), balance: num(x.balance), rate: num(x.rate), date: String(x.date || ''), status: cleanStatus(x.status), memo: String(x.memo || '') };
+    return {
+      id: String(x.id), name: String(x.name || '연금저축펀드'),
+      qty: num(x.qty), buyAmt: num(x.buyAmt),
+      balance: num(x.balance), rate: num(x.rate),
+      date: String(x.date || ''), status: cleanStatus(x.status), memo: String(x.memo || '')
+    };
   }) : [];
   out.emergencyLogs = Array.isArray(d.emergencyLogs) ? d.emergencyLogs.filter(function (x) { return x && x.id; }).map(function (x) {
     return { id: String(x.id), date: String(x.date || todayISO()), bank: String(x.bank || '비상금 통장'), kind: (x.kind === 'out' ? 'out' : 'in'), amount: Math.max(0, num(x.amount)), memo: String(x.memo || ''), txnId: String(x.txnId || '') };
