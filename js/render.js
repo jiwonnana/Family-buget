@@ -80,7 +80,9 @@ function renderChrome() {
     if (!el) return;
     var v = 0;
     if (k === 'main' || k === 'couple') v = sumOf(sh, 'expense');
-    else v = sumOf(personTxns(k, ym), 'expense');
+    else {
+      creditCardsOf(k).forEach(function (c) { v += cardUsageByPayMonth(c.name, ym).used; });
+    }
     el.textContent = v ? shortWon(v) : '';
   });
   var tabs = document.querySelectorAll('.tab');
