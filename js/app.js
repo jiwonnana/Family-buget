@@ -220,7 +220,8 @@ function deleteEditing() {
 }
 
 /* ---------------- 설정 ---------------- */
-function openSettings() {
+function openSettings(opts) {
+  opts = opts || {};
   var b = DB.settings.budget;
   var h = '';
   h += '<div class="sheethead"><h2>⚙️ 설정</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>';
@@ -261,6 +262,20 @@ function openSettings() {
 
   h += '</div><div class="sheetfoot"><button class="btn primary" data-act="st-save">설정 저장</button></div>';
   openSheet(h);
+  if (opts.focus === 'fallback') {
+    setTimeout(function () {
+      var el = document.getElementById('st-fallback');
+      if (!el) return;
+      var box = el.closest('.field');
+      if (box) {
+        box.scrollIntoView({ block: 'center' });
+        box.style.outline = '2px solid #E9B44C';
+        box.style.outlineOffset = '1px';
+        setTimeout(function () { box.style.outline = ''; }, 2600);
+      }
+      try { el.focus(); } catch (e) {}
+    }, 260);
+  }
 }
 function saveSettings() {
   function gv(id) { var el = document.getElementById(id); return el ? num(el.value) : 0; }
@@ -524,7 +539,7 @@ document.addEventListener('click', function (e) {
   if (act === 'load-fixed') { loadFixedCosts(); return; }
   if (act === 'copy-settle') { copyText(settlementText(), '정산 내역을 복사했어요'); return; }
 
-  if (act === 'settings') { openSettings(); return; }
+  if (act === 'settings') { openSettings({ focus: el.getAttribute('data-focus') }); return; }
   if (act === 'st-save') { saveSettings(); return; }
   if (act === 'reset') { resetAll(); return; }
   if (act === 'share') { openShare(); return; }

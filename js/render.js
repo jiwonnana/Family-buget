@@ -144,7 +144,7 @@ function viewMain() {
       '전달 수입을 기준으로 쓰는 게 기본이에요. ' + esc(ymLabel(prevYM)) + '에 수입을 넣으면 자동으로 잡혀요.' +
       '<div class="guideacts">' +
         '<button data-act="prev-income">＋ ' + esc(ymLabel(prevYM)) + ' 수입 입력</button>' +
-        '<button data-act="settings">⚙️ 임시 기준 예산</button>' +
+        '<button data-act="settings" data-focus="fallback">⚙️ 임시 기준 예산</button>' +
       '</div></div>';
   } else if (ratio >= 100) {
     html += '<div class="overmsg">⚠︎ 기준(' + esc(baseName) + ')보다 ' + comma(exp - base) + '원 더 썼어요</div>';
