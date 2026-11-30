@@ -213,7 +213,8 @@ function viewMain() {
   html += '</button>';
   html += '<button class="sumcard" data-act="main-view" data-v="income" style="padding:10px 8px;text-align:left;cursor:pointer;' + (mv === 'income' ? selCss : '') + '"><h3 style="font-size:11px;display:flex;flex-direction:column;gap:2px"><span>💰 수입</span><span class="tot" style="font-size:12px">' + comma(inc) + '원</span></h3>';
   INC_CATS.forEach(function (c) {
-    html += '<div class="srow' + (incMap[c] ? '' : ' zero') + '" style="font-size:10px;padding:2px 0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(c) + '</span><b>' + comma(incMap[c]) + '</b></div>';
+    var lb = c === '상여금' ? '상여' : (c === '기타수입' ? '기타' : c);
+    html += '<div class="srow' + (incMap[c] ? '' : ' zero') + '" style="font-size:10px;padding:2px 0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(lb) + '</span><b>' + comma(incMap[c]) + '</b></div>';
   });
   html += '</button>';
   html += '<button class="sumcard" data-act="main-view" data-v="saving" style="padding:10px 8px;text-align:left;cursor:pointer;' + (mv === 'saving' ? selCss : '') + '"><h3 style="font-size:11px;display:flex;flex-direction:column;gap:2px"><span>🏦 저축</span><span class="tot" style="font-size:12px">' + comma(sav) + '원</span></h3>';
