@@ -408,6 +408,33 @@ function saveSettings() {
   commit('설정을 저장했어요');
 }
 
+function openAssetsModal() {
+  var a = DB.assets || {};
+  var sav = num(a.savings) || (DB.savingInfo ? num(DB.savingInfo.balance) : 0);
+  var h = '';
+  h += '<div class="sheethead"><h2>💰 현재 모은 금액 수정</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>';
+  h += '<div class="sheetbody">';
+  h += '<label class="field"><span>🏦 적금 (원)</span><input id="as-sav" inputmode="numeric" value="' + comma(sav) + '"></label>';
+  h += '<label class="field"><span>🪴 연금저축 (원)</span><input id="as-pen" inputmode="numeric" value="' + comma(num(a.pension)) + '"></label>';
+  h += '<label class="field"><span>🎖️ 군인공제회 (원)</span><input id="as-mil" inputmode="numeric" value="' + comma(num(a.military)) + '"></label>';
+  h += '<label class="field"><span>🛟 비상금 (원)</span><input id="as-emg" inputmode="numeric" value="' + comma(num(a.emergency)) + '"></label>';
+  h += '<div class="sethelp" style="margin-top:8px">📈 펀드는 메인 화면의 펀드 평가금액(' + comma(Math.round(fundCalc().value)) + '원)이 자동으로 반영돼요.</div>';
+  h += '<button class="widebtn solid" data-act="save-assets" style="margin-top:12px">저장</button>';
+  h += '</div>';
+  openSheet(h);
+}
+function saveAssetsModal() {
+  var sav = num((document.getElementById('as-sav') || {}).value);
+  var pen = num((document.getElementById('as-pen') || {}).value);
+  var mil = num((document.getElementById('as-mil') || {}).value);
+  var emg = num((document.getElementById('as-emg') || {}).value);
+  DB.assets = { savings: sav, pension: pen, military: mil, emergency: emg };
+  if (DB.savingInfo) DB.savingInfo.balance = sav;
+  commit(true);
+  closeSheet();
+  showToast('모은 금액을 저장했어요');
+}
+
 /* ---------------- 펀드 ---------------- */
 function openFund() {
   var f = DB.fund;
