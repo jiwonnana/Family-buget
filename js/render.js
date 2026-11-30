@@ -502,23 +502,6 @@ function viewCouple() {
   html += '</section>';
 
   html += '<button class="widebtn" data-act="load-fixed">🔁 고정비 한 번에 입력·수정</button>';
-  html += '<div class="pillrow"><span class="pill">공동 수입 <b>' + comma(inc) + '</b></span>' +
-    '<span class="pill">공동 지출 <b>' + comma(exp) + '</b></span>' +
-    '<span class="pill">공동 저축 <b>' + comma(sav) + '</b></span></div>';
-
-  html += '<section class="sec"><div class="sechead"><span class="dot"></span><span class="t">부부 공동 내역</span>' +
-    '<span class="c"><b>' + sh.length + '</b>건</span></div>';
-  html += filterChips(['all', 'expense', 'income', 'saving']);
-  if (UI.q) html += searchBanner(sh.filter(function (t) { return matchesQuery(t, UI.q); }).length, '부부 공동');
-  var rows = sortTxns(sh.filter(function (t) { return (UI.filter === 'all' || t.type === UI.filter) && matchesQuery(t, UI.q); }));
-  if (rows.length) {
-    html += '<div class="catblock" style="padding:2px 12px;margin-top:8px">' + rows.map(function (t) { return txRow(t, { showOwner: true }); }).join('') + '</div>';
-  } else {
-    html += '<div class="catblock" style="padding:20px 12px;text-align:center;color:#B6A9A0;font-size:12px">' +
-      '<div style="font-size:22px;margin-bottom:6px">🧾</div>' + (UI.q ? '검색 결과가 없어요' : '이 달 공동 내역이 없어요') + '</div>';
-  }
-  html += '<div class="hint">제훈·지원 탭에서 <b>부부 공동</b>으로 기록한 지출도 여기에 함께 모여요.</div>';
-  html += '</section>';
   return html;
 }
 
