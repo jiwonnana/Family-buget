@@ -364,6 +364,7 @@ function cleanTxn(t) {
     sub: sub,
     amount: Math.round(num(t.amount)),
     inst: clamp(Math.round(num(t.inst)) || 1, 1, 36),
+    skipCard: !!t.skipCard,
     method: method,
     owner: owner,
     shared: scope === 'couple',
@@ -551,7 +552,7 @@ function cardUsageUnpaid(cardName) {
   var s = 0;
   for (var i = 0; i < DB.txns.length; i++) {
     var t = DB.txns[i];
-    if (t.type !== 'expense' || t.method !== cardName) continue;
+    if (t.type !== 'expense' || t.method !== cardName || t.skipCard) continue;
     var parts = instParts(t);
     for (var k = 0; k < parts.length; k++) {
       var cyc = cycleRange(cfg, parts[k].date);
@@ -565,7 +566,7 @@ function cardUsageMonth(cardName, ym) {
   var arr = monthTxns(ym);
   for (var i = 0; i < arr.length; i++) {
     var t = arr[i];
-    if (t.type === 'expense' && t.method === cardName) s += t.amount;
+    if (t.type === 'expense' && t.method === cardName && !t.skipCard) s += t.amount;
   }
   return s;
 }
@@ -577,7 +578,7 @@ function cardUsageCycle(cardName, refISO) {
   var s = 0;
   for (var i = 0; i < DB.txns.length; i++) {
     var t = DB.txns[i];
-    if (t.type !== 'expense' || t.method !== cardName) continue;
+    if (t.type !== 'expense' || t.method !== cardName || t.skipCard) continue;
     var parts = instParts(t);
     for (var k = 0; k < parts.length; k++) {
       if (inRange(parts[k].date, r.start, r.end)) s += parts[k].amount;
@@ -593,7 +594,7 @@ function cardUsageByPayMonth(cardName, ym) {
   var s = 0;
   for (var i = 0; i < DB.txns.length; i++) {
     var t = DB.txns[i];
-    if (t.type !== 'expense' || t.method !== cardName) continue;
+    if (t.type !== 'expense' || t.method !== cardName || t.skipCard) continue;
     var parts = instParts(t);
     for (var k = 0; k < parts.length; k++) {
       if (inRange(parts[k].date, r.start, r.end)) s += parts[k].amount;

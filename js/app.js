@@ -234,6 +234,7 @@ function renderEditor() {
         (instVal > 1 && ed.amount > 0
           ? '<div class="subnote">매달 약 <b>' + comma(Math.floor(ed.amount / instVal)) + '원</b> × ' + instVal + '회 (결제일 지날 때마다 1회차씩 한도 복구)</div>'
           : (instVal > 1 ? '<div class="subnote">' + instVal + '개월 할부로 매달 결제주기에 나눠 반영돼요</div>' : '')) +
+        '<label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:#5C5248;cursor:pointer"><input id="edSkipCard" type="checkbox"' + (ed.skipCard ? ' checked' : '') + '> 카드 청구액에 이미 포함됨 (카드값 이중 합산 제외)</label>' +
       '</div>';
     }
 
@@ -274,9 +275,11 @@ function readEditorFields() {
   var d = document.getElementById('edDate');
   var m = document.getElementById('edMemo');
   var ic = document.getElementById('edInstCustom');
+  var sc = document.getElementById('edSkipCard');
   if (a) ed.amount = num(a.value);
   if (d && d.value) ed.date = d.value;
   if (m) ed.memo = m.value.slice(0, 40);
+  if (sc) ed.skipCard = !!sc.checked;
   if (ic && String(ic.value).trim() !== '') {
     var iv = Math.round(num(ic.value));
     if (iv >= 2 && iv <= 36) ed.inst = iv;
@@ -300,6 +303,7 @@ function saveEditor() {
   var rec = cleanTxn({
     id: ed.id || uid(), date: ed.date, type: ed.type, scope: ed.scope, cat: ed.cat, sub: ed.sub,
     amount: ed.amount, inst: isCred ? clamp(num(ed.inst) || 1, 1, 36) : 1,
+    skipCard: isCred ? !!ed.skipCard : false,
     method: ed.type === 'expense' ? ed.method : CASH_NAME,
     owner: owner, memo: ed.memo, created: new Date().toISOString()
   });
@@ -783,22 +787,24 @@ function loadFixedCosts() {
   exists.forEach(function (t) {
     var k = (t.sub || '') + '|' + (t.memo || '');
     usedKeys[k] = true;
-    rows.push({ kind: 'edit', id: t.id, sub: t.sub || '관리비', memo: t.memo || t.sub || '고정비', method: t.method || '부부체크', owner: t.owner || '부부', day: Number(String(t.date || '').slice(8, 10)) || 5, amount: t.amount });
+    rows.push({ kind: 'edit', id: t.id, sub: t.sub || '관리비', memo: t.memo || t.sub || '고정비', method: t.method || '부부체크', owner: t.owner || '부부', day: Number(String(t.date || '').slice(8, 10)) || 5, amount: t.amount, skipCard: !!t.skipCard });
   });
   src.forEach(function (t) {
     var k = (t.sub || '') + '|' + (t.memo || '');
     if (usedKeys[k]) return;
     usedKeys[k] = true;
-    rows.push({ kind: 'new', sub: t.sub || '관리비', memo: t.memo || t.sub || '고정비', method: t.method || '부부체크', owner: t.owner || '부부', day: Number(String(t.date || '').slice(8, 10)) || 5, amount: t.amount });
+    rows.push({ kind: 'new', sub: t.sub || '관리비', memo: t.memo || t.sub || '고정비', method: t.method || '부부체크', owner: t.owner || '부부', day: Number(String(t.date || '').slice(8, 10)) || 5, amount: t.amount, skipCard: !!t.skipCard });
   });
 
   var body = '<div class="mnote" style="margin-bottom:8px">' + ymShort(UI.ym) + ' 고정비 금액을 고쳐서 한 번에 저장하세요. (0원 입력 시 제외)</div>';
   rows.forEach(function (r, idx) {
+    var isCred = CARD_BY_NAME[r.method] && CARD_BY_NAME[r.method].kind === 'credit';
     body += '<div class="frow" style="padding:8px 0;border-bottom:1px solid #EFE7DF;gap:8px;align-items:center">' +
       '<div style="flex:1;min-width:0">' +
         '<div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(r.memo) +
           ' <span style="font-weight:500;font-size:11px;color:#8A7E75">' + (r.kind === 'edit' ? '이번달 등록됨' : '지난달 불러옴') + '</span></div>' +
         '<div style="font-size:11px;color:#8A7E75">' + esc(r.sub) + ' · ' + esc(r.method) + ' · 매월 ' + r.day + '일</div>' +
+        (isCred ? '<label style="display:inline-flex;align-items:center;gap:4px;margin-top:3px;font-size:11px;color:#6E6259;cursor:pointer"><input type="checkbox" class="fx-skip" data-idx="' + idx + '"' + (r.skipCard ? ' checked' : '') + '> 카드 청구액에 이미 포함됨</label>' : '') +
       '</div>' +
       '<input class="in fx-amt" data-idx="' + idx + '" inputmode="numeric" value="' + comma(r.amount) + '" style="width:120px;text-align:right;font-weight:700">' +
     '</div>';
@@ -814,18 +820,23 @@ function loadFixedCosts() {
   m.querySelector('#m-fx-save').addEventListener('click', function () {
     var added = 0, updated = 0;
     m.querySelectorAll('.fx-amt').forEach(function (inp) {
-      var r = rows[Number(inp.getAttribute('data-idx'))];
+      var idx = Number(inp.getAttribute('data-idx'));
+      var r = rows[idx];
       var amt = uncomma(inp.value);
+      var skEl = m.querySelector('.fx-skip[data-idx="' + idx + '"]');
+      var sk = skEl ? !!skEl.checked : false;
       if (r.kind === 'edit') {
         var target = DB.txns.find(function (t) { return t.id === r.id; });
-        if (target && amt > 0 && target.amount !== amt) {
+        if (target && amt > 0 && (target.amount !== amt || !!target.skipCard !== sk)) {
           target.amount = amt;
+          target.skipCard = sk;
           updated++;
         }
       } else if (amt > 0) {
         DB.txns.push(cleanTxn({
           id: uid(), date: isoOnDay(UI.ym, r.day), type: 'expense', scope: 'couple',
           cat: '고정비', sub: r.sub, amount: amt, method: r.method, owner: r.owner, memo: r.memo,
+          skipCard: sk,
           created: new Date().toISOString()
         }));
         added++;
