@@ -374,6 +374,53 @@ function viewCouple() {
   });
   html += '<div class="mnote" style="margin-top:6px">펀드 평가금액은 메인 펀드 수익률과 자동 연동돼요.</div></section>';
 
+  /* 자산별 상세 관리 카드 */
+  var fcCouple = fundCalc();
+  var siCouple = DB.savingInfo;
+  var pRate = num(ast.pensionRate);
+  html += '<section class="cardbox" style="margin-bottom:12px">' +
+    '<div class="cbhead"><span class="nm">🗂️ 자산별 상세 관리</span>' +
+      '<button class="copybtn" data-act="edit-assets">전체 수정</button></div>';
+
+  // 1. 적금
+  html += '<div class="cc" data-act="edit-assets" style="cursor:pointer">' +
+    '<div class="cch"><b>🏦 ' + esc((siCouple && siCouple.name) || '적금') + '</b>' +
+      '<span class="cd">' + (siCouple && siCouple.rate ? '연 ' + siCouple.rate + '%' : '') + '</span></div>' +
+    '<div class="mgl"><span class="k">현 납입액</span><b>' + comma(aSav) + '원</b>' +
+      (siCouple && siCouple.end ? '<i>만기 ' + esc(siCouple.end.replace(/-/g, '.')) + '</i>' : '') + '</div>' +
+  '</div>';
+
+  // 2. 펀드
+  var fTitle = (DB.fund && DB.fund.name) ? DB.fund.name : '펀드';
+  html += '<div class="cc" data-act="fund" style="cursor:pointer">' +
+    '<div class="cch"><b>📈 ' + esc(fTitle) + '</b><span class="cd">수익률 기록 ▸</span></div>' +
+    '<div class="mgl"><span class="k">평가금액</span><b>' + comma(aFund) + '원</b>' +
+      '<i>원금 ' + comma(fcCouple.principal) + '원</i>' +
+      '<em class="' + (fcCouple.cum >= 0 ? 'up' : 'down') + '" style="color:' + (fcCouple.cum >= 0 ? '#5C8A55' : '#D05348') + '">' +
+      (fcCouple.cum >= 0 ? '+' : '') + fcCouple.cum.toFixed(2) + '%</em></div>' +
+  '</div>';
+
+  // 3. 연금저축
+  html += '<div class="cc" data-act="edit-assets" style="cursor:pointer">' +
+    '<div class="cch"><b>🪴 연금저축펀드</b><span class="cd">수정 ▸</span></div>' +
+    '<div class="mgl"><span class="k">현재 순자산</span><b>' + comma(aPen) + '원</b>' +
+      (pRate ? '<em style="color:' + (pRate >= 0 ? '#5C8A55' : '#D05348') + '">' + (pRate >= 0 ? '+' : '') + pRate.toFixed(2) + '%</em>' : '') + '</div>' +
+  '</div>';
+
+  // 4. 군인공제회
+  html += '<div class="cc" data-act="edit-assets" style="cursor:pointer">' +
+    '<div class="cch"><b>🎖️ 군인공제회 (퇴직급여)</b><span class="cd">연복리 4.9% → 27.1월 6.0%</span></div>' +
+    '<div class="mgl"><span class="k">현재 잔액</span><b>' + comma(aMil) + '원</b><i>저율과세 · 복리</i></div>' +
+  '</div>';
+
+  // 5. 비상금
+  html += '<div class="cc" data-act="edit-assets" style="cursor:pointer">' +
+    '<div class="cch"><b>🛟 비상금</b><span class="cd">수정 ▸</span></div>' +
+    '<div class="mgl"><span class="k">현재 잔액</span><b>' + comma(aEmg) + '원</b></div>' +
+  '</div>';
+
+  html += '</section>';
+
   html += '<button class="widebtn" data-act="load-fixed">🔁 고정비 ‘지난달 불러오기’</button>';
   html += '<div class="pillrow"><span class="pill">공동 수입 <b>' + comma(inc) + '</b></span>' +
     '<span class="pill">공동 지출 <b>' + comma(exp) + '</b></span>' +

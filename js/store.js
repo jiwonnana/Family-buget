@@ -106,7 +106,7 @@ function defaultDoc() {
     txns: [],
     fund: { principal: 0, weeks: [] },
     savingInfo: null,
-    assets: { savings: 0, pension: 0, military: 0, emergency: 0 },
+    assets: { savings: 0, pension: 0, pensionRate: 0, military: 0, emergency: 0 },
     deleted: [],
     updatedAt: null
   };
@@ -277,6 +277,7 @@ function ensureDoc(d) {
     out.assets = {
       savings: num(d.assets.savings),
       pension: num(d.assets.pension),
+      pensionRate: num(d.assets.pensionRate),
       military: num(d.assets.military),
       emergency: num(d.assets.emergency)
     };
