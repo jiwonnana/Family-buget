@@ -111,6 +111,8 @@ function defaultDoc() {
     fundAccounts: [],
     pensionAccounts: [],
     emergencyLogs: [],
+    fundHistory: [],
+    pensionHistory: [],
     deleted: [],
     updatedAt: null
   };
@@ -304,6 +306,13 @@ function ensureDoc(d) {
   out.emergencyLogs = Array.isArray(d.emergencyLogs) ? d.emergencyLogs.filter(function (x) { return x && x.id; }).map(function (x) {
     return { id: String(x.id), date: String(x.date || todayISO()), bank: String(x.bank || '비상금 통장'), kind: (x.kind === 'out' ? 'out' : 'in'), amount: Math.max(0, num(x.amount)), memo: String(x.memo || ''), txnId: String(x.txnId || '') };
   }).sort(function (a, b) { return a.date > b.date ? -1 : (a.date < b.date ? 1 : 0); }) : [];
+  function cleanHist(arr) {
+    return Array.isArray(arr) ? arr.filter(function (x) { return x && /^\d{4}-\d{2}-\d{2}$/.test(String(x.d || '')); }).map(function (x) {
+      return { d: String(x.d), value: num(x.value), rate: num(x.rate) };
+    }).sort(function (a, b) { return a.d < b.d ? -1 : 1; }).slice(-180) : [];
+  }
+  out.fundHistory = cleanHist(d.fundHistory);
+  out.pensionHistory = cleanHist(d.pensionHistory);
   out.deleted = Array.isArray(d.deleted) ? d.deleted.filter(function (x) { return x && x.id; }).slice(-400) : [];
   out.updatedAt = d.updatedAt || null;
   return out;

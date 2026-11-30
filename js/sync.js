@@ -276,6 +276,8 @@ function mergeDocs(local, remote) {
   out.fundAccounts = JSON.parse(JSON.stringify((newest.fundAccounts && newest.fundAccounts.length ? newest.fundAccounts : (r.fundAccounts && r.fundAccounts.length ? r.fundAccounts : l.fundAccounts)) || []));
   out.pensionAccounts = JSON.parse(JSON.stringify((newest.pensionAccounts && newest.pensionAccounts.length ? newest.pensionAccounts : (r.pensionAccounts && r.pensionAccounts.length ? r.pensionAccounts : l.pensionAccounts)) || []));
   out.emergencyLogs = JSON.parse(JSON.stringify((newest.emergencyLogs && newest.emergencyLogs.length ? newest.emergencyLogs : (r.emergencyLogs && r.emergencyLogs.length ? r.emergencyLogs : l.emergencyLogs)) || []));
+  out.fundHistory = JSON.parse(JSON.stringify((newest.fundHistory && newest.fundHistory.length ? newest.fundHistory : (r.fundHistory && r.fundHistory.length ? r.fundHistory : l.fundHistory)) || []));
+  out.pensionHistory = JSON.parse(JSON.stringify((newest.pensionHistory && newest.pensionHistory.length ? newest.pensionHistory : (r.pensionHistory && r.pensionHistory.length ? r.pensionHistory : l.pensionHistory)) || []));
   out.txns = Object.keys(map).map(function (k) { return map[k]; }).filter(function (t) { return !del[t.id]; });
   out.deleted = Object.keys(del).filter(function (id) { return del[id] > cutoff; })
     .map(function (id) { return { id: id, at: del[id] }; }).slice(-300);

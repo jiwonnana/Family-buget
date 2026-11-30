@@ -63,6 +63,41 @@ function txRow(t, opts) {
   '</button>';
 }
 
+function assetLineChart(rows, title, stroke) {
+  if (!rows || !rows.length) {
+    return '<div class="cc" style="margin-bottom:10px;background:#FFFBF6"><div class="cch"><b>📉 ' + esc(title) + '</b><span class="cd">평일 16:00 자동 기록</span></div>' +
+      '<div class="mnote">오늘부터 평일 장 마감마다 일일 변동 그래프가 그려져요.</div></div>';
+  }
+  var list = rows.slice(-30);
+  var vals = list.map(function (x) { return num(x.value); });
+  var minV = Math.min.apply(null, vals), maxV = Math.max.apply(null, vals);
+  var span = Math.max(1, maxV - minV);
+  var W = 300, H = 76, padX = 14, padY = 12;
+  var pts = list.map(function (x, idx) {
+    var px = list.length === 1 ? W / 2 : padX + (idx / (list.length - 1)) * (W - padX * 2);
+    var py = list.length === 1 ? H / 2 : padY + (1 - (num(x.value) - minV) / span) * (H - padY * 2);
+    return { x: Number(px.toFixed(1)), y: Number(py.toFixed(1)), d: x.d, v: num(x.value), r: num(x.rate) };
+  });
+  var poly = pts.map(function (p) { return p.x + ',' + p.y; }).join(' ');
+  var area = pts.length > 1 ? ('M' + pts[0].x + ',' + H + ' ' + pts.map(function (p) { return 'L' + p.x + ',' + p.y; }).join(' ') + ' L' + pts[pts.length - 1].x + ',' + H + ' Z') : '';
+  var last = pts[pts.length - 1];
+  var first = pts[0];
+  return '<div class="cc" style="margin-bottom:10px;background:#FFFBF6">' +
+    '<div class="cch"><b>📉 ' + esc(title) + '</b><span class="cd">' + last.d.slice(5).replace('-', '.') + ' · ' + comma(last.v) + '원 (' + (last.r >= 0 ? '+' : '') + last.r.toFixed(2) + '%)</span></div>' +
+    '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:86px;display:block;overflow:visible">' +
+      '<line x1="0" y1="' + (H / 2) + '" x2="' + W + '" y2="' + (H / 2) + '" stroke="#EFE6DC" stroke-dasharray="3 3"/>' +
+      (area ? '<path d="' + area + '" fill="' + stroke + '18"/>' : '') +
+      (pts.length > 1 ? '<polyline fill="none" stroke="' + stroke + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="' + poly + '"/>' : '') +
+      pts.map(function (p) { return '<circle cx="' + p.x + '" cy="' + p.y + '" r="3" fill="#fff" stroke="' + stroke + '" stroke-width="2"/>'; }).join('') +
+    '</svg>' +
+    '<div class="mnote" style="display:flex;justify-content:space-between;margin-top:2px">' +
+      '<span>시작 ' + first.d.slice(5).replace('-', '.') + '</span>' +
+      '<span>최저 ' + comma(minV) + ' · 최고 ' + comma(maxV) + '</span>' +
+      '<span>최근 ' + last.d.slice(5).replace('-', '.') + '</span>' +
+    '</div>' +
+  '</div>';
+}
+
 function emptyBox(title, desc, acts) {
   return '<div class="empty"><span class="big">🐷</span><h3>' + esc(title) + '</h3><p>' + desc + '</p>' +
     '<div class="acts">' + (acts || '') + '</div></div>';
@@ -424,6 +459,7 @@ function viewCouple() {
       });
     }
   } else if (at === 'fund') {
+    html += assetLineChart(DB.fundHistory || [], '일반펀드 일일 추이', '#4A6E9B');
     var fArr = DB.fundAccounts || [];
     if (!fArr.length) {
       html += '<div class="mnote" style="padding:10px 0;text-align:center">등록된 펀드가 없어요. <b>+ 추가</b>를 눌러 등록해 보세요.</div>';
@@ -443,6 +479,7 @@ function viewCouple() {
       });
     }
   } else if (at === 'pension') {
+    html += assetLineChart(DB.pensionHistory || [], '연저펀 일일 추이', '#C47A3A');
     var pArr = DB.pensionAccounts || [];
     if (!pArr.length) {
       html += '<div class="mnote" style="padding:10px 0;text-align:center">등록된 연금저축 종목이 없어요. <b>+ 추가</b>를 눌러 등록해 보세요.</div>';
