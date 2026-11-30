@@ -221,7 +221,7 @@ function viewMain() {
 
   /* 간편 입력 (지출 · 수입 · 저축 1:1:1 비율) */
   html += '<div class="quickrow" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">' +
-    '<button class="quickadd" data-act="quick-add" style="flex:none;width:100%;justify-content:center;padding:12px 6px;font-size:13px">➕ 지출</button>' +
+    '<button class="quickadd" data-act="quick-add" style="flex:none;width:100%;justify-content:center;padding:12px 6px;font-size:13px"><span style="display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:4px;background:#E04F44;color:#fff;font-weight:900;font-size:13px;line-height:1;margin-right:4px">−</span>지출</button>' +
     '<button class="quickghost" data-act="quick-income" style="flex:none;width:100%;justify-content:center;padding:12px 6px;font-size:13px">💰 수입</button>' +
     '<button class="quickghost" data-act="quick-saving" style="flex:none;width:100%;justify-content:center;padding:12px 6px;font-size:13px">🏦 저축</button>' +
   '</div>';
@@ -291,47 +291,7 @@ function viewMain() {
 
   /* 수입 · 저축 요약은 상단 지출·수입·저축 1:1:1 카드로 이동됨 */
 
-  /* 펀드 카드 */
-  var fc = fundCalc();
-  if (fc.principal > 0 || fc.rows.length) {
-    var fname = (DB.fund && DB.fund.name) ? esc(DB.fund.name) : '펀드';
-    html += '<section class="sec"><div class="fundcard">' +
-      '<div class="fundtop">📈 ' + fname + (fc.last ? ' · ' + md(fc.last.d) + ' 기준' : '') + '<button data-act="fund">수익률 기록</button></div>' +
-      '<div class="fundgrid">' +
-        '<div class="f">원금<b>' + comma(fc.principal) + '</b></div>' +
-        '<div class="f">평가금액<b>' + comma(fc.value) + '</b></div>' +
-        '<div class="f">손익<b class="' + (fc.profit >= 0 ? 'up' : 'down') + '">' + (fc.profit >= 0 ? '+' : '') + comma(fc.profit) + '</b></div>' +
-      '</div>' +
-      '<div class="fundhist">' +
-        '<div class="hrow">단순수익률<b class="' + (fc.cum >= 0 ? 'up' : 'down') + '">' + (fc.cum >= 0 ? '+' : '') + fc.cum.toFixed(2) + '%</b></div>' +
-        fc.rows.slice(-3).reverse().map(function (r) {
-          return '<div class="hrow">' + md(r.d) + ' ' + (r.mode === 'cum' ? '단순' : '주간') + '<b class="' + (r.r >= 0 ? 'up' : 'down') + '">' +
-            (r.r >= 0 ? '+' : '') + r.r.toFixed(2) + '%</b></div>';
-        }).join('') +
-      '</div></div></section>';
-  }
-
-  /* 적금 카드 */
-  var si = DB.savingInfo;
-  if (si && si.name) {
-    var sStart = new Date(si.start + 'T00:00:00'), sEnd = new Date(si.end + 'T00:00:00'), sNow = new Date(todayISO() + 'T00:00:00');
-    var totDays = Math.max(1, Math.round((sEnd - sStart) / 86400000));
-    var passDays = clamp(Math.round((sNow - sStart) / 86400000), 0, totDays);
-    var remDays = Math.max(0, Math.round((sEnd - sNow) / 86400000));
-    var sPct = (passDays / totDays) * 100;
-    html += '<section class="sec"><div class="fundcard" style="background:linear-gradient(135deg,#F3F8F1,#FAFDF8);border-color:#D7E6D2">' +
-      '<div class="fundtop">🏦 ' + esc(si.name) + ' · 연 ' + si.rate + '%</div>' +
-      '<div class="fundgrid">' +
-        '<div class="f">현 납입액<b>' + comma(si.balance) + '원</b></div>' +
-        '<div class="f">만기일<b>' + esc(si.end.replace(/-/g, '.')) + '</b></div>' +
-        '<div class="f">남은 기간<b style="color:#5C8A55">D-' + remDays + '</b></div>' +
-      '</div>' +
-      '<div class="mg" style="margin-top:8px">' +
-        '<div class="mgl"><span class="k">만기 진행률</span><b>' + si.start.replace(/-/g, '.') + ' ~ ' + si.end.replace(/-/g, '.') + '</b><em style="color:#5C8A55">' + pct(sPct) + '</em></div>' +
-        '<div class="mtrack"><div class="mfill" style="width:' + clamp(sPct, 0, 100) + '%;background:linear-gradient(90deg,#A9CAA0,#5C8A55)"></div></div>' +
-      '</div>' +
-    '</div></section>';
-  }
+  /* 펀드·적금 카드는 부부 탭 자산 상세 관리로 일원화 */
 
   html += '<p class="hint">중분류를 누르면 <b>소분류 소계 · 결제수단별 합계 · 내역</b>이 펼쳐져요. 금액을 누르면 수정할 수 있어요. 개인지출은 이 게이지에 들어가지 않아요.</p>';
   return html;
