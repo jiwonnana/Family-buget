@@ -652,6 +652,8 @@ document.addEventListener('click', function (e) {
     confirmDlg('예시 데이터를 넣을까요?', '이번 달 예시 내역이 채워져요. 언제든 설정에서 지울 수 있어요.', '넣기', insertSample);
     return;
   }
+  if (act === 'edit-assets') { openAssetsModal(); return; }
+  if (act === 'save-assets') { saveAssetsModal(); return; }
   if (act === 'load-fixed') { loadFixedCosts(); return; }
   if (act === 'copy-settle') { copyText(settlementText(), '정산 내역을 복사했어요'); return; }
 

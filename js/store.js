@@ -106,6 +106,7 @@ function defaultDoc() {
     txns: [],
     fund: { principal: 0, weeks: [] },
     savingInfo: null,
+    assets: { savings: 0, pension: 0, military: 0, emergency: 0 },
     deleted: [],
     updatedAt: null
   };
@@ -270,6 +271,14 @@ function ensureDoc(d) {
       end: String(d.savingInfo.end || ''),
       balance: num(d.savingInfo.balance),
       rate: num(d.savingInfo.rate)
+    };
+  }
+  if (d.assets && typeof d.assets === 'object') {
+    out.assets = {
+      savings: num(d.assets.savings),
+      pension: num(d.assets.pension),
+      military: num(d.assets.military),
+      emergency: num(d.assets.emergency)
     };
   }
   out.deleted = Array.isArray(d.deleted) ? d.deleted.filter(function (x) { return x && x.id; }).slice(-400) : [];

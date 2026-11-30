@@ -79,10 +79,11 @@ function renderChrome() {
     var el = document.getElementById('tabAmt' + k.charAt(0).toUpperCase() + k.slice(1));
     if (!el) return;
     var v = 0;
-    if (k === 'main' || k === 'couple') v = sumOf(sh, 'expense');
-    else {
-      creditCardsOf(k).forEach(function (c) { v += cardUsageByPayMonth(c.name, ym).used; });
+    if (k === 'main' || k === 'couple') {
+      el.textContent = '';
+      return;
     }
+    creditCardsOf(k).forEach(function (c) { v += cardUsageByPayMonth(c.name, ym).used; });
     el.textContent = v ? shortWon(v) : '';
   });
   var tabs = document.querySelectorAll('.tab');
@@ -344,30 +345,34 @@ function viewCouple() {
   var st = settlement(ym);
   var html = '';
 
-  html += '<section class="settle">' +
-    '<h3>🤝 월말 카드값 정산<span class="ym">' + ymLabel(ym) + '</span></h3>' +
-    '<div class="lead">부부 공동통장에서 각자 신용카드값으로 돌려줄 금액이에요.</div>';
+  /* 현재 모은 금액 (적금 / 펀드 / 연금저축 / 군인공제회 / 비상금) */
+  var ast = DB.assets || {};
+  var aSav = num(ast.savings) || (DB.savingInfo ? num(DB.savingInfo.balance) : 0);
+  var aFund = Math.round(fundCalc().value);
+  var aPen = num(ast.pension);
+  var aMil = num(ast.military);
+  var aEmg = num(ast.emergency);
+  var aTotal = aSav + aFund + aPen + aMil + aEmg;
+  var aList = [
+    { ic: '🏦', nm: '적금', val: aSav, col: ['#A9CAA0', '#5C8A55'] },
+    { ic: '📈', nm: '펀드', val: aFund, col: ['#C5D9EE', '#4A6E9B'] },
+    { ic: '🪴', nm: '연금저축', val: aPen, col: ['#F5D6B8', '#C47A3A'] },
+    { ic: '🎖️', nm: '군인공제회', val: aMil, col: ['#DCD3F0', '#6A5AA8'] },
+    { ic: '🛟', nm: '비상금', val: aEmg, col: ['#FBE3A8', '#B98B22'] }
+  ];
 
-  ['jehun', 'jiwon'].forEach(function (p) {
-    var d = st.people[p];
-    var neg = d.commonForPersonal > 0;
-    html += '<div class="person"><div class="ptop"><span class="pdot" style="background:' + PERSON_COLOR[PEOPLE[p]] + '"></span>' + PEOPLE[p] +
-      '<span class="pflow' + (d.net < 0 ? ' neg' : '') + '">' + (d.net >= 0 ? '받을 금액 ' : '넣을 금액 ') + comma(Math.abs(d.net)) + '원</span></div>';
-    d.cards.forEach(function (c) {
-      var short = c.name.replace(PEOPLE[p] + ' ', '');
-      html += '<div class="prow' + (c.shared ? '' : ' zero') + '"><span class="cn">' + esc(short) + ' 공동</span><b>' + comma(c.shared) + '원</b></div>';
-    });
-    html += '<div class="prow tot"><span>카드 공동지출 합계</span><b>+' + comma(d.paidByCard) + '원</b></div>';
-    if (neg) {
-      html += '<div class="prow neg"><span>공동체크로 결제한 ' + PEOPLE[p] + ' 개인지출</span><b>−' + comma(d.commonForPersonal) + '원</b></div>';
-    }
-    html += '</div>';
+  html += '<section class="cardbox" style="margin-bottom:12px">' +
+    '<div class="cbhead"><span class="nm">💰 현재 모은 금액</span>' +
+      '<div style="display:flex;align-items:center;gap:8px"><b style="font-size:17px;color:var(--ink,#2d241e)">' + comma(aTotal) + '원</b>' +
+      '<button class="copybtn" data-act="edit-assets">수정</button></div></div>';
+  aList.forEach(function (item) {
+    var share = aTotal > 0 ? (item.val / aTotal) * 100 : 0;
+    html += '<div class="subrow' + (item.val ? '' : ' zero') + '" style="padding:7px 0">' +
+      '<span class="sn" style="min-width:86px">' + item.ic + ' ' + item.nm + '</span>' +
+      '<span class="sb"><i style="width:' + clamp(share, 0, 100) + '%;background:linear-gradient(90deg,' + item.col[0] + ',' + item.col[1] + ')"></i></span>' +
+      '<b>' + comma(item.val) + '원<em>' + (aTotal > 0 ? pct(share) : '') + '</em></b></div>';
   });
-
-  html += '<div class="sfoot">공동 지출 <b>' + comma(st.totalShared) + '원</b> · 카드로 결제 <b>' +
-    comma(st.people.jehun.paidByCard + st.people.jiwon.paidByCard) + '원</b>' +
-    '<button class="copybtn" data-act="copy-settle">정산 복사</button></div>';
-  html += '</section>';
+  html += '<div class="mnote" style="margin-top:6px">펀드 평가금액은 메인 펀드 수익률과 자동 연동돼요.</div></section>';
 
   html += '<button class="widebtn" data-act="load-fixed">🔁 고정비 ‘지난달 불러오기’</button>';
   html += '<div class="pillrow"><span class="pill">공동 수입 <b>' + comma(inc) + '</b></span>' +
