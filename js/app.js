@@ -966,6 +966,7 @@ document.addEventListener('click', function (e) {
   if (act === 'edit-military') { openMilitaryModal(); return; }
   if (act === 'save-military') { saveMilitaryModal(); return; }
   if (act === 'asset-tab') { UI.assetTab = el.getAttribute('data-v') || 'savings'; render(); return; }
+  if (act === 'main-view') { UI.mainView = el.getAttribute('data-v') || 'expense'; render(); return; }
   if (act === 'asset-add') { openAssetItemModal(el.getAttribute('data-kind'), null); return; }
   if (act === 'asset-edit') { openAssetItemModal(el.getAttribute('data-kind'), el.getAttribute('data-id')); return; }
   if (act === 'asset-save') { saveAssetItemModal(); return; }
