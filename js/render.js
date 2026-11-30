@@ -198,60 +198,12 @@ function viewMain() {
 
   var html = '';
 
-  /* 전체 게이지 (기본: 전달 전체 수입 기준) */
-  html += '<section class="hero">';
-  html += '<div class="herohead"><div class="ht">이번 달 지출</div>' +
-    '<div class="seg">' +
-      '<button data-act="gauge" data-v="prev" class="' + (UI.gauge === 'prev' ? 'on' : '') + '">전달 수입</button>' +
-      '<button data-act="gauge" data-v="budget" class="' + (UI.gauge === 'budget' ? 'on' : '') + '">월 예산</button>' +
-      '<button data-act="gauge" data-v="income" class="' + (UI.gauge === 'income' ? 'on' : '') + '">이번 달 수입</button>' +
-    '</div></div>';
-  html += '<div class="baseline"><span class="k">' + (UI.gauge === 'prev' ? '📅 ' : '') + esc(baseName) + '</span>' +
-    '<b>' + comma(base) + '원</b>' +
-    (UI.gauge === 'prev' ? '<span class="sub">기준</span>' : '') + '</div>';
-  html += '<div class="bigline"><b>' + comma(exp) + '</b><span class="won">원</span>' +
-    '<span class="cap"><b class="pcn ' + (base > 0 ? cls : 'zero') + '">' + (base > 0 ? pct(ratio) : '—') + '</b><br>' +
-    (base > 0 ? (rest >= 0 ? '남은 ' + comma(rest) + '원' : '초과 ' + comma(-rest) + '원') : '기준 금액 없음') + '</span></div>';
-  html += '<div class="barbig"><div class="fill ' + cls + '" style="width:' + fillW + '%"></div></div>';
-  html += '<div class="barnote"><span>' + pct(ratio) + ' 사용</span><span>' +
-    (base > 0 ? '100% = ' + comma(base) + '원' : '100% = 0원') + '</span></div>';
-
-  if (zeroGuide) {
-    html += '<div class="guidebox">' +
-      '<b>ⓘ ' + esc(ymLabel(prevYM)) + ' 수입 내역이 없어 기준이 0원이에요.</b><br>' +
-      '전달 수입을 기준으로 쓰는 게 기본이에요. ' + esc(ymLabel(prevYM)) + '에 수입을 넣으면 자동으로 잡혀요.' +
-      '<div class="guideacts">' +
-        '<button data-act="prev-income">＋ ' + esc(ymLabel(prevYM)) + ' 수입 입력</button>' +
-        '<button data-act="settings" data-focus="fallback">⚙️ 임시 기준 예산</button>' +
-      '</div></div>';
-  } else if (ratio >= 100) {
-    html += '<div class="overmsg">⚠︎ 기준(' + esc(baseName) + ')보다 ' + comma(exp - base) + '원 더 썼어요</div>';
-  } else if (ratio >= 80) {
-    html += '<div class="overmsg warn">⏳ 기준의 ' + pct(ratio) + '를 썼어요 · 남은 ' + comma(base - exp) + '원</div>';
-  }
-
-  html += '<div class="free"><div class="freetop">여유자금 <b class="' + (free < 0 ? 'neg' : '') + '">' + comma(free) + '원</b></div>' +
-    '<div class="freerow">' +
-      '<div class="fitem inc">수입<b>' + comma(inc) + '</b></div>' +
-      '<div class="fitem exp">− 지출<b>' + comma(exp) + '</b></div>' +
-      '<div class="fitem sav">− 저축<b>' + comma(sav) + '</b></div>' +
-    '</div>';
-  html += '<div class="hint" style="margin:6px 0 0">수입 − 지출 − 저축 = 여유자금 (부부 공동 기준)</div>';
-  html += '</div></section>';
-
-  /* 간편 입력 (지출 · 수입 · 저축 1:1:1 비율) */
-  html += '<div class="quickrow" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">' +
-    '<button class="quickadd" data-act="quick-add" style="flex:none;width:100%;justify-content:center;padding:12px 6px;font-size:13px">➕ 지출</button>' +
-    '<button class="quickghost" data-act="quick-income" style="flex:none;width:100%;justify-content:center;padding:12px 6px;font-size:13px">💰 수입</button>' +
-    '<button class="quickghost" data-act="quick-saving" style="flex:none;width:100%;justify-content:center;padding:12px 6px;font-size:13px">🏦 저축</button>' +
-  '</div>';
-
-  /* 지출 · 수입 · 저축 1:1:1 요약 카드 */
+  /* 맨 위: 지출 · 수입 · 저축 1:1:1 요약 카드 */
   var incMap = sumByTypeCat(sh, 'income');
   var savMap = sumByTypeCat(sh, 'saving');
   var expTop = EXP_CATS.map(function (c) { return { c: c, v: sumCat(sh, c) }; }).sort(function (a, b) { return b.v - a.v; });
-  html += '<section class="sec" style="margin-top:8px"><div class="sumgrid" style="grid-template-columns:1fr 1fr 1fr;gap:6px">';
-  html += '<div class="sumcard" style="padding:10px 8px"><h3 style="font-size:11px;display:flex;flex-direction:column;gap:2px"><span>💸 지출</span><span class="tot" style="font-size:12px">' + comma(exp) + '원</span></h3>';
+  html += '<section class="sec" style="margin-top:4px"><div class="sumgrid" style="grid-template-columns:1fr 1fr 1fr;gap:6px">';
+  html += '<div class="sumcard" style="padding:10px 8px"><h3 style="font-size:11px;display:flex;flex-direction:column;gap:2px"><span>💸 지출' + (base > 0 ? ' <em style="font-style:normal;font-weight:500;color:#8A7E75">(' + pct(ratio) + ')</em>' : '') + '</span><span class="tot" style="font-size:12px">' + comma(exp) + '원</span></h3>';
   expTop.slice(0, 4).forEach(function (x) {
     html += '<div class="srow' + (x.v ? '' : ' zero') + '" style="font-size:10px;padding:2px 0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.c) + '</span><b>' + comma(x.v) + '</b></div>';
   });
@@ -266,6 +218,13 @@ function viewMain() {
     html += '<div class="srow' + (savMap[c] ? '' : ' zero') + '" style="font-size:10px;padding:2px 0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(c) + '</span><b>' + comma(savMap[c]) + '</b></div>';
   });
   html += '</div></div></section>';
+
+  /* 간편 입력 (지출 · 수입 · 저축 1:1:1 비율) */
+  html += '<div class="quickrow" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">' +
+    '<button class="quickadd" data-act="quick-add" style="flex:none;width:100%;justify-content:center;padding:12px 6px;font-size:13px">➕ 지출</button>' +
+    '<button class="quickghost" data-act="quick-income" style="flex:none;width:100%;justify-content:center;padding:12px 6px;font-size:13px">💰 수입</button>' +
+    '<button class="quickghost" data-act="quick-saving" style="flex:none;width:100%;justify-content:center;padding:12px 6px;font-size:13px">🏦 저축</button>' +
+  '</div>';
 
   /* 검색 결과 */
   if (UI.q) {
