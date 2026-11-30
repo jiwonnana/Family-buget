@@ -270,6 +270,8 @@ function mergeDocs(local, remote) {
   var out = defaultDoc();
   out.settings = JSON.parse(JSON.stringify(newest.settings));
   out.fund = JSON.parse(JSON.stringify(newest.fund));
+  out.savingInfo = newest.savingInfo ? JSON.parse(JSON.stringify(newest.savingInfo)) : (r.savingInfo || l.savingInfo || null);
+  out.assets = JSON.parse(JSON.stringify(newest.assets || r.assets || l.assets || { savings: 0, pension: 0, military: 0, emergency: 0 }));
   out.txns = Object.keys(map).map(function (k) { return map[k]; }).filter(function (t) { return !del[t.id]; });
   out.deleted = Object.keys(del).filter(function (id) { return del[id] > cutoff; })
     .map(function (id) { return { id: id, at: del[id] }; }).slice(-300);
