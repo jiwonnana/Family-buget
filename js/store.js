@@ -296,10 +296,15 @@ function cleanTxn(t) {
 function storeKey() { return 'jwon-budget-v2:' + ROOM; }
 function loadLocal() {
   var raw = null;
-  try { raw = localStorage.getItem(storeKey()); } catch (e) { return null; }
-  if (!raw) {
-    /* 예전 버전(v1)의 이 기기 저장분이 있으면 그대로 이어 쓴다 */
-    try { raw = localStorage.getItem('jwon-budget-v1:' + ROOM); } catch (e) { raw = null; }
+  var keys = [storeKey(), 'jwon-budget-v1:' + ROOM];
+  /* 예전 유추 가능한 방 코드(LEGACY_ROOMS)로 이 기기에 저장해 둔 내용도 이어 쓴다 */
+  if (typeof LEGACY_ROOMS !== 'undefined') {
+    for (var k in LEGACY_ROOMS) {
+      if (LEGACY_ROOMS.hasOwnProperty(k)) keys.push('jwon-budget-v2:' + k, 'jwon-budget-v1:' + k);
+    }
+  }
+  for (var i = 0; i < keys.length && !raw; i++) {
+    try { raw = localStorage.getItem(keys[i]); } catch (e) { raw = null; }
   }
   if (!raw) return null;
   try { return JSON.parse(raw); } catch (e) { return null; }

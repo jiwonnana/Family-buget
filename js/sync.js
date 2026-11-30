@@ -7,7 +7,9 @@
 var SB_URL = 'https://vmrcstnytblkogsvepkz.supabase.co';
 var SB_KEY = 'sb_publishable_815ZYV6xg1_8oVxdREt9Tg_U2AuxL2z';
 var SB_TABLE = 'budgets';
-var DEFAULT_ROOM = 'jiwon-family-budget-2027';
+var DEFAULT_ROOM = 'fb-60dx8dv6evp9';
+/* 예전에 쓰던 유추 가능한 방 코드 → 새 기본 방으로 옮겨 갑니다. */
+var LEGACY_ROOMS = { 'jiwon-family-budget-2027': 1 };
 var ROOM_KEY = 'jwon-budget-room';
 var PUSH_DELAY = 420;
 var POLL_MS = 10000;
@@ -35,6 +37,7 @@ function resolveRoom() {
   var r = '';
   if (m) { try { r = cleanRoom(decodeURIComponent(m[1])); } catch (e) { r = ''; } }
   if (!r) { try { r = cleanRoom(localStorage.getItem(ROOM_KEY) || ''); } catch (e) { r = ''; } }
+  if (LEGACY_ROOMS[r]) r = '';
   if (!r) r = DEFAULT_ROOM;
   try { localStorage.setItem(ROOM_KEY, r); } catch (e) {}
   return r;
