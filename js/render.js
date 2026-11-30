@@ -203,11 +203,11 @@ function viewMain() {
   var mv = UI.mainView || 'expense';
   var incMap = sumByTypeCat(sh, 'income');
   var savMap = sumByTypeCat(sh, 'saving');
-  var expTop = EXP_CATS.map(function (c) { return { c: c, v: sumCat(sh, c) }; }).sort(function (a, b) { return b.v - a.v; });
+  var expTop = ['식비', '교통비', '생활비', '육아', '고정비'].map(function (c) { return { c: c, v: sumCat(sh, c) }; });
   var selCss = 'border:1.5px solid #E07A5F;background:#FFF9F5;box-shadow:0 2px 8px rgba(224,122,95,.12);';
   html += '<section class="sec" style="margin-top:4px"><div class="sumgrid" style="grid-template-columns:1fr 1fr 1fr;gap:6px">';
   html += '<button class="sumcard" data-act="main-view" data-v="expense" style="padding:10px 8px;text-align:left;cursor:pointer;' + (mv === 'expense' ? selCss : '') + '"><h3 style="font-size:11px;display:flex;flex-direction:column;gap:2px"><span>💸 지출' + (base > 0 ? ' <em style="font-style:normal;font-weight:500;color:#8A7E75">(' + pct(ratio) + ')</em>' : '') + '</span><span class="tot" style="font-size:12px">' + comma(exp) + '원</span></h3>';
-  expTop.slice(0, 4).forEach(function (x) {
+  expTop.forEach(function (x) {
     html += '<div class="srow' + (x.v ? '' : ' zero') + '" style="font-size:10px;padding:2px 0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.c) + '</span><b>' + comma(x.v) + '</b></div>';
   });
   html += '</button>';
