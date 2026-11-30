@@ -108,9 +108,9 @@ function totalAssetTrendChart(rows, range, curTotal) {
   var rTabs = [{ k: 'day', lb: '일별' }, { k: 'week', lb: '주별' }, { k: 'quarter', lb: '분기별' }];
 
   return '<section class="cardbox" style="margin-bottom:12px">' +
-    '<div class="cbhead"><span class="nm">📈 모은 금액 추이</span>' +
-      '<div class="seg" style="margin:0">' + rTabs.map(function (t) {
-        return '<button data-act="asset-range" data-v="' + t.k + '" class="' + (range === t.k ? 'on' : '') + '">' + t.lb + '</button>';
+    '<div class="cbhead" style="justify-content:space-between;gap:8px"><span class="nm">📈 모은 금액 추이</span>' +
+      '<div class="seg" style="margin:0 0 0 auto;gap:4px">' + rTabs.map(function (t) {
+        return '<button data-act="asset-range" data-v="' + t.k + '" class="' + (range === t.k ? 'on' : '') + '" style="padding:5px 12px;font-size:11px;min-width:46px">' + t.lb + '</button>';
       }).join('') + '</div></div>' +
     '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:86px;display:block;overflow:visible">' +
       '<line x1="0" y1="' + (H / 2) + '" x2="' + W + '" y2="' + (H / 2) + '" stroke="#EFE6DC" stroke-dasharray="3 3"/>' +
