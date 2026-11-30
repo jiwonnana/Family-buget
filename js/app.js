@@ -6,7 +6,7 @@
 var sheetOpenFlag = false;
 var cfCb = null;
 var ed = null;
-var fundMode = 'weekly';
+var fundMode = 'cum';
 var toastTimer = null;
 
 function sheetOpen() { return sheetOpenFlag; }
@@ -421,19 +421,19 @@ function openFund() {
     '<div class="f">평가금액<b>' + comma(fc.value) + '</b></div>' +
     '<div class="f">손익<b class="' + (fc.profit >= 0 ? 'up' : 'down') + '">' + (fc.profit >= 0 ? '+' : '') + comma(fc.profit) + '</b></div>' +
   '</div>';
-  h += '<div class="fundhist"><div class="hrow">누적 수익률<b class="' + (fc.cum >= 0 ? 'up' : 'down') + '">' + (fc.cum >= 0 ? '+' : '') + fc.cum.toFixed(2) + '%</b></div></div>';
+  h += '<div class="fundhist"><div class="hrow">단순수익률<b class="' + (fc.cum >= 0 ? 'up' : 'down') + '">' + (fc.cum >= 0 ? '+' : '') + fc.cum.toFixed(2) + '%</b></div></div>';
 
-  h += '<div class="setsec" style="margin-top:14px"><h3>이번 주 수익률 기록</h3>' +
+  h += '<div class="setsec" style="margin-top:14px"><h3>수익률 기록</h3>' +
     '<div class="seg2" style="margin-bottom:7px">' +
+      '<button data-act="fund-mode" data-v="cum" class="' + (fundMode === 'cum' ? 'on' : '') + '">단순수익률 %</button>' +
       '<button data-act="fund-mode" data-v="weekly" class="' + (fundMode === 'weekly' ? 'on' : '') + '">주간 등락률 %</button>' +
-      '<button data-act="fund-mode" data-v="cum" class="' + (fundMode === 'cum' ? 'on' : '') + '">누적 수익률 %</button>' +
     '</div>' +
     '<div class="io2">' +
       '<label class="field" style="flex:0 0 46%"><span>기준일</span><input id="fd-date" type="date" value="' + todayISO() + '"></label>' +
-      '<label class="field" style="flex:1"><span>수익률 (%)</span><input id="fd-rate" inputmode="decimal" placeholder="예: 1.2"></label>' +
+      '<label class="field" style="flex:1"><span>수익률 (%)</span><input id="fd-rate" inputmode="decimal" placeholder="예: -5.34"></label>' +
     '</div>' +
     '<button class="widebtn solid" data-act="fund-add" style="border-color:#EBD9AE;background:#FFF8E6;color:#8E6A22">기록 추가</button>' +
-    '<div class="sethelp">주간 등락률은 매주 변동률을 복리로 쌓고, 누적 수익률은 그 시점의 총 수익률로 계산해요.</div></div>';
+    '<div class="sethelp">단순수익률(원금 대비 현재 총 수익률 %)을 기본으로 계산해요.</div></div>';
 
   h += '<div class="setsec"><h3>주간 히스토리 (' + fc.rows.length + '주)</h3>';
   if (!fc.rows.length) {
@@ -442,7 +442,7 @@ function openFund() {
     fc.rows.slice().reverse().forEach(function (r) {
       h += '<div class="fundhist" style="border-top:0;padding:0"><div class="hrow" style="font-size:11.5px;padding:6px 0;border-bottom:1px solid #F6EFE7">' +
         '<b style="margin:0;color:#5D4A1E;font-weight:700">' + r.d + '</b>' +
-        '<span>' + (r.mode === 'cum' ? '누적' : '주간') + ' ' + (r.r >= 0 ? '+' : '') + r.r.toFixed(2) + '%</span>' +
+        '<span>' + (r.mode === 'cum' ? '단순' : '주간') + ' ' + (r.r >= 0 ? '+' : '') + r.r.toFixed(2) + '%</span>' +
         '<b class="' + (r.r >= 0 ? 'up' : 'down') + '">' + comma(r.value) + '원</b>' +
         '<button data-act="fund-del" data-d="' + r.d + '" style="border:0;background:none;color:#B6A9A0;font-size:13px;padding:0 2px">✕</button></div></div>';
     });

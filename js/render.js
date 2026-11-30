@@ -302,9 +302,9 @@ function viewMain() {
         '<div class="f">손익<b class="' + (fc.profit >= 0 ? 'up' : 'down') + '">' + (fc.profit >= 0 ? '+' : '') + comma(fc.profit) + '</b></div>' +
       '</div>' +
       '<div class="fundhist">' +
-        '<div class="hrow">누적 수익률<b class="' + (fc.cum >= 0 ? 'up' : 'down') + '">' + (fc.cum >= 0 ? '+' : '') + fc.cum.toFixed(2) + '%</b></div>' +
+        '<div class="hrow">단순수익률<b class="' + (fc.cum >= 0 ? 'up' : 'down') + '">' + (fc.cum >= 0 ? '+' : '') + fc.cum.toFixed(2) + '%</b></div>' +
         fc.rows.slice(-3).reverse().map(function (r) {
-          return '<div class="hrow">' + md(r.d) + ' ' + (r.mode === 'cum' ? '누적' : '주간') + '<b class="' + (r.r >= 0 ? 'up' : 'down') + '">' +
+          return '<div class="hrow">' + md(r.d) + ' ' + (r.mode === 'cum' ? '단순' : '주간') + '<b class="' + (r.r >= 0 ? 'up' : 'down') + '">' +
             (r.r >= 0 ? '+' : '') + r.r.toFixed(2) + '%</b></div>';
         }).join('') +
       '</div></div></section>';
