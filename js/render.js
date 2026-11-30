@@ -532,7 +532,7 @@ function viewCouple() {
   }
   html += '</section>';
 
-  html += '<button class="widebtn" data-act="load-fixed">🔁 고정비 ‘지난달 불러오기’</button>';
+  html += '<button class="widebtn" data-act="load-fixed">🔁 고정비 한 번에 입력·수정</button>';
   html += '<div class="pillrow"><span class="pill">공동 수입 <b>' + comma(inc) + '</b></span>' +
     '<span class="pill">공동 지출 <b>' + comma(exp) + '</b></span>' +
     '<span class="pill">공동 저축 <b>' + comma(sav) + '</b></span></div>';

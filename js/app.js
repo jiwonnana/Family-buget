@@ -766,25 +766,74 @@ function exportCSV() {
   toast(name + ' 내려받는 중');
 }
 
-/* ---------------- 고정비 불러오기 ---------------- */
+/* ---------------- 고정비 한 번에 입력·수정 ---------------- */
 function loadFixedCosts() {
   var prev = shiftYM(UI.ym, -1);
   var src = sharedTxns(prev).filter(function (t) { return t.type === 'expense' && t.cat === '고정비'; });
-  if (!src.length) { toast(ymShort(prev) + '에 고정비 내역이 없어요'); return; }
   var exists = sharedTxns(UI.ym).filter(function (t) { return t.type === 'expense' && t.cat === '고정비'; });
-  var toAdd = src.filter(function (t) {
-    return !exists.some(function (e) { return e.memo === t.memo && e.amount === t.amount; });
+
+  if (!src.length && !exists.length) {
+    toast('먼저 고정비 항목을 하나 등록해 두면 다음 달부터 한 번에 금액만 고칠 수 있어요');
+    openTxnModal(null, { type: 'expense', scope: 'couple', cat: '고정비' });
+    return;
+  }
+
+  var rows = [];
+  var usedKeys = {};
+  exists.forEach(function (t) {
+    var k = (t.sub || '') + '|' + (t.memo || '');
+    usedKeys[k] = true;
+    rows.push({ kind: 'edit', id: t.id, sub: t.sub || '관리비', memo: t.memo || t.sub || '고정비', method: t.method || '부부체크', owner: t.owner || '부부', day: Number(String(t.date || '').slice(8, 10)) || 5, amount: t.amount });
   });
-  if (!toAdd.length) { toast('이번 달에 이미 다 불러왔어요'); return; }
-  confirmDlg('고정비 불러오기', ymShort(prev) + ' 고정비 ' + toAdd.length + '건을 ' + ymShort(UI.ym) + '에 넣을까요?\n같은 날짜로 맞춰서 넣어요.', '불러오기', function () {
-    toAdd.forEach(function (t) {
-      DB.txns.push(cleanTxn({
-        id: uid(), date: isoOnDay(UI.ym, Number(t.date.slice(8, 10))), type: 'expense', scope: 'couple',
-        cat: '고정비', sub: t.sub, amount: t.amount, method: t.method, owner: t.owner, memo: t.memo,
-        created: new Date().toISOString()
-      }));
+  src.forEach(function (t) {
+    var k = (t.sub || '') + '|' + (t.memo || '');
+    if (usedKeys[k]) return;
+    usedKeys[k] = true;
+    rows.push({ kind: 'new', sub: t.sub || '관리비', memo: t.memo || t.sub || '고정비', method: t.method || '부부체크', owner: t.owner || '부부', day: Number(String(t.date || '').slice(8, 10)) || 5, amount: t.amount });
+  });
+
+  var body = '<div class="mnote" style="margin-bottom:8px">' + ymShort(UI.ym) + ' 고정비 금액을 고쳐서 한 번에 저장하세요. (0원 입력 시 제외)</div>';
+  rows.forEach(function (r, idx) {
+    body += '<div class="frow" style="padding:8px 0;border-bottom:1px solid #EFE7DF;gap:8px;align-items:center">' +
+      '<div style="flex:1;min-width:0">' +
+        '<div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(r.memo) +
+          ' <span style="font-weight:500;font-size:11px;color:#8A7E75">' + (r.kind === 'edit' ? '이번달 등록됨' : '지난달 불러옴') + '</span></div>' +
+        '<div style="font-size:11px;color:#8A7E75">' + esc(r.sub) + ' · ' + esc(r.method) + ' · 매월 ' + r.day + '일</div>' +
+      '</div>' +
+      '<input class="in fx-amt" data-idx="' + idx + '" inputmode="numeric" value="' + comma(r.amount) + '" style="width:120px;text-align:right;font-weight:700">' +
+    '</div>';
+  });
+
+  var m = openModal('🔁 ' + ymShort(UI.ym) + ' 고정비 일괄 입력', body, '<button class="btn pri" id="m-fx-save">한 번에 저장</button>');
+  m.querySelectorAll('.fx-amt').forEach(function (inp) {
+    inp.addEventListener('input', function () {
+      var n = uncomma(inp.value);
+      inp.value = n ? comma(n) : '';
     });
-    commit('고정비 ' + toAdd.length + '건을 불러왔어요');
+  });
+  m.querySelector('#m-fx-save').addEventListener('click', function () {
+    var added = 0, updated = 0;
+    m.querySelectorAll('.fx-amt').forEach(function (inp) {
+      var r = rows[Number(inp.getAttribute('data-idx'))];
+      var amt = uncomma(inp.value);
+      if (r.kind === 'edit') {
+        var target = DB.txns.find(function (t) { return t.id === r.id; });
+        if (target && amt > 0 && target.amount !== amt) {
+          target.amount = amt;
+          updated++;
+        }
+      } else if (amt > 0) {
+        DB.txns.push(cleanTxn({
+          id: uid(), date: isoOnDay(UI.ym, r.day), type: 'expense', scope: 'couple',
+          cat: '고정비', sub: r.sub, amount: amt, method: r.method, owner: r.owner, memo: r.memo,
+          created: new Date().toISOString()
+        }));
+        added++;
+      }
+    });
+    closeModal();
+    if (!added && !updated) { toast('변경된 고정비가 없어요'); return; }
+    commit('고정비 ' + (added ? added + '건 추가 ' : '') + (updated ? updated + '건 수정' : ''));
   });
 }
 
