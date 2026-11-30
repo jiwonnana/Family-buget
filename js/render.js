@@ -1,0 +1,403 @@
+/* =========================================================
+   render.js — 화면 그리기
+   ========================================================= */
+'use strict';
+
+var UI = {
+  tab: 'main',
+  ym: thisYM(),
+  q: '',
+  open: {},
+  filter: 'all',
+  split: 'personal',
+  gauge: 'prev',
+  mpy: Number(thisYM().slice(0, 4))
+};
+
+function esc(s) {
+  return String(s === null || s === undefined ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function shortWon(n) {
+  n = num(n);
+  if (Math.abs(n) >= 100000000) return (n / 100000000).toFixed(1).replace(/\.0$/, '') + '억';
+  if (Math.abs(n) >= 10000) return Math.round(n / 10000) + '만';
+  return comma(n);
+}
+
+function catBadge(t) {
+  var c = t.type === 'expense' ? CAT_COLOR[t.cat] : (t.type === 'income' ? INC_COLOR : SAV_COLOR);
+  var ic = t.type === 'expense' ? (CAT_ICON[t.cat] || '•') : (t.type === 'income' ? (INC_ICON[t.cat] || '•') : (SAV_ICON[t.cat] || '•'));
+  return '<span class="pay" style="background:' + c[0] + '33;color:' + c[1] + ';border-color:' + c[0] + '88">' + ic + ' ' + esc(t.cat) + '</span>';
+}
+function payBadge(method) {
+  var i = METHODS.indexOf(method);
+  if (i < 0) i = 3;
+  return '<span class="pay p' + i + '">' + esc(method) + '</span>';
+}
+
+function txRow(t, opts) {
+  opts = opts || {};
+  var sign = t.type === 'expense' ? '−' : (t.type === 'income' ? '+' : '−');
+  var cls = t.type;
+  var meta = md(t.date);
+  if (t.type === 'expense') meta += ' · ' + payBadge(t.method);
+  var sh = isShared(t) ? '<span class="shb">공동</span>' : '<span class="pb">개인</span>';
+  var memo = t.memo ? esc(t.memo) : '메모 없음';
+  return '<button class="txn" data-act="edit" data-id="' + esc(t.id) + '">' +
+    '<div class="tl">' +
+      '<div class="tcat">' + catBadge(t) + '<span class="memo' + (t.memo ? '' : ' none') + '">' + memo + '</span></div>' +
+      '<div class="tmeta">' + meta + ' · ' + sh + (opts.showOwner && t.owner !== '부부' ? ' · ' + esc(PEOPLE[t.owner] || '') : '') + '</div>' +
+    '</div>' +
+    '<div class="tamt ' + cls + '">' + sign + comma(t.amount) + '원</div>' +
+  '</button>';
+}
+
+function emptyBox(title, desc, acts) {
+  return '<div class="empty"><span class="big">🐷</span><h3>' + esc(title) + '</h3><p>' + desc + '</p>' +
+    '<div class="acts">' + (acts || '') + '</div></div>';
+}
+
+/* ---------------- 헤더/탭 금액 ---------------- */
+function renderChrome() {
+  var ym = UI.ym;
+  var all = monthTxns(ym), sh = all.filter(isShared);
+  document.getElementById('monthBtn').textContent = ymShort(ym);
+  document.getElementById('subMonth').textContent = ymLabel(ym);
+  document.getElementById('subRoom').textContent = '공유 방 ' + roomId;
+  ['main', 'couple', 'jehun', 'jiwon'].forEach(function (k) {
+    var el = document.getElementById('tabAmt' + k.charAt(0).toUpperCase() + k.slice(1));
+    if (!el) return;
+    var v = 0;
+    if (k === 'main' || k === 'couple') v = sumOf(sh, 'expense');
+    else v = sumOf(personTxns(k, ym), 'expense');
+    el.textContent = v ? shortWon(v) : '';
+  });
+  var tabs = document.querySelectorAll('.tab');
+  for (var i = 0; i < tabs.length; i++) {
+    tabs[i].classList.toggle('on', tabs[i].getAttribute('data-tab') === UI.tab);
+  }
+  document.getElementById('searchBtn').classList.toggle('on', !!UI.q);
+}
+
+function searchBanner(n, scope) {
+  return '<div class="srchline">🔍 <b>' + esc(UI.q) + '</b> 검색 결과 ' + n + '건 <span style="color:#B6A9A0">· ' + esc(scope) + '</span>' +
+    '<button data-act="search-clear">지우기</button></div>';
+}
+
+/* ---------------- 메인 ---------------- */
+function viewMain() {
+  var ym = UI.ym;
+  var all = monthTxns(ym);
+  var sh = all.filter(isShared);
+  var exp = sumOf(sh, 'expense'), inc = sumOf(sh, 'income'), sav = sumOf(sh, 'saving');
+  var free = inc - exp - sav;
+  var b = DB.settings.budget;
+  var prevYM = shiftYM(ym, -1);
+  var prevInc = sumOf(sharedTxns(prevYM), 'income');
+  var fallback = num(b.fallback);
+  var base, baseName, zeroGuide = false;
+  if (UI.gauge === 'budget') {
+    base = num(b.total);
+    baseName = '설정 월 예산';
+  } else if (UI.gauge === 'income') {
+    base = inc;
+    baseName = '이번 달 입금';
+  } else {
+    base = prevInc;
+    baseName = ymLabel(prevYM) + ' 전체 수입';
+    if (prevInc <= 0) {
+      if (fallback > 0) { base = fallback; baseName = '임시 기준 예산 · 전달 수입 없음'; }
+      else zeroGuide = true;
+    }
+  }
+  var ratio = base > 0 ? (exp / base) * 100 : 0;
+  var cls = ratio >= 100 ? 'crit' : (ratio >= 80 ? 'warn' : '');
+  var fillW = clamp(ratio, 0, 100);
+  var rest = base - exp;
+
+  var html = '';
+
+  /* 전체 게이지 (기본: 전달 전체 수입 기준) */
+  html += '<section class="hero">';
+  html += '<div class="herohead"><div class="ht">이번 달 지출</div>' +
+    '<div class="seg">' +
+      '<button data-act="gauge" data-v="prev" class="' + (UI.gauge === 'prev' ? 'on' : '') + '">전달 수입</button>' +
+      '<button data-act="gauge" data-v="budget" class="' + (UI.gauge === 'budget' ? 'on' : '') + '">월 예산</button>' +
+      '<button data-act="gauge" data-v="income" class="' + (UI.gauge === 'income' ? 'on' : '') + '">이번 달 입금</button>' +
+    '</div></div>';
+  html += '<div class="baseline"><span class="k">' + (UI.gauge === 'prev' ? '📅 ' : '') + esc(baseName) + '</span>' +
+    '<b>' + comma(base) + '원</b>' +
+    (UI.gauge === 'prev' ? '<span class="sub">기준</span>' : '') + '</div>';
+  html += '<div class="bigline"><b>' + comma(exp) + '</b><span class="won">원</span>' +
+    '<span class="cap"><b class="pcn ' + (base > 0 ? cls : 'zero') + '">' + (base > 0 ? pct(ratio) : '—') + '</b><br>' +
+    (base > 0 ? (rest >= 0 ? '남은 ' + comma(rest) + '원' : '초과 ' + comma(-rest) + '원') : '기준 금액 없음') + '</span></div>';
+  html += '<div class="barbig"><div class="fill ' + cls + '" style="width:' + fillW + '%"></div></div>';
+  html += '<div class="barnote"><span>' + pct(ratio) + ' 사용</span><span>' +
+    (base > 0 ? '100% = ' + comma(base) + '원' : '100% = 0원') + '</span></div>';
+
+  if (zeroGuide) {
+    html += '<div class="guidebox">' +
+      '<b>ⓘ ' + esc(ymLabel(prevYM)) + ' 수입 내역이 없어 기준이 0원이에요.</b><br>' +
+      '전달 수입을 기준으로 쓰는 게 기본이에요. ' + esc(ymLabel(prevYM)) + '에 수입을 넣으면 자동으로 잡혀요.' +
+      '<div class="guideacts">' +
+        '<button data-act="prev-income">＋ ' + esc(ymLabel(prevYM)) + ' 수입 입력</button>' +
+        '<button data-act="settings">⚙️ 임시 기준 예산</button>' +
+      '</div></div>';
+  } else if (ratio >= 100) {
+    html += '<div class="overmsg">⚠︎ 기준(' + esc(baseName) + ')보다 ' + comma(exp - base) + '원 더 썼어요</div>';
+  } else if (ratio >= 80) {
+    html += '<div class="overmsg warn">⏳ 기준의 ' + pct(ratio) + '를 썼어요 · 남은 ' + comma(base - exp) + '원</div>';
+  }
+
+  html += '<div class="free"><div class="freetop">여유자금 <b class="' + (free < 0 ? 'neg' : '') + '">' + comma(free) + '원</b></div>' +
+    '<div class="freerow">' +
+      '<div class="fitem inc">입금<b>' + comma(inc) + '</b></div>' +
+      '<div class="fitem exp">− 지출<b>' + comma(exp) + '</b></div>' +
+      '<div class="fitem sav">− 저축<b>' + comma(sav) + '</b></div>' +
+    '</div>';
+  html += '<div class="hint" style="margin:6px 0 0">입금 − 지출 − 저축 = 여유자금 (부부 공동 기준)</div>';
+  html += '</div></section>';
+
+  /* 간편 입력 */
+  html += '<div class="quickrow">' +
+    '<button class="quickadd" data-act="quick-add">➕ 지출 입력 <small>3초면 끝</small></button>' +
+    '<button class="quickghost" data-act="quick-income">입금·저축</button>' +
+  '</div>';
+
+  /* 검색 결과 */
+  if (UI.q) {
+    var hits = sh.filter(function (t) { return matchesQuery(t, UI.q); });
+    html += '<div class="sec">' + searchBanner(hits.length, '부부 공동') +
+      (hits.length ? '<div class="catblock" style="padding:2px 12px">' + sortTxns(hits).map(function (t) { return txRow(t); }).join('') + '</div>'
+        : '<div class="catblock" style="padding:14px 12px;text-align:center;color:#B6A9A0;font-size:12px">이번 달 공동 내역에 없어요</div>') +
+      '</div>';
+  }
+
+  /* 빈 상태 */
+  if (!all.length && !UI.q) {
+    html += '<div class="sec">' + emptyBox('아직 기록이 없어요',
+      '아래 <b>➕ 지출 입력</b>으로 첫 기록을 남겨 보세요.<br>부부가 같은 방을 쓰면 실시간으로 함께 보여요.',
+      '<button class="p1" data-act="quick-add">➕ 첫 지출 기록</button><button class="p2" data-act="sample">예시로 둘러보기</button>') + '</div>';
+  }
+
+  /* 중분류 게이지 (순서 고정) */
+  html += '<section class="sec"><div class="sechead"><span class="dot"></span><span class="t">분류별 지출</span>' +
+    '<span class="c">합계 <b>' + comma(exp) + '원</b></span></div>';
+  EXP_CATS.forEach(function (cat) {
+    var spent = sumCat(sh, cat);
+    var bud = num(b.cats[cat]);
+    var r = bud > 0 ? (spent / bud) * 100 : 0;
+    var cc = r >= 100 ? 'crit' : (r >= 80 ? 'warn' : '');
+    var col = CAT_COLOR[cat];
+    var isOpen = !!UI.open[cat];
+    html += '<div class="catblock' + (isOpen ? ' open' : '') + '">';
+    html += '<button class="catbtn" data-act="toggle-cat" data-cat="' + esc(cat) + '">' +
+      '<span class="ic" style="background:' + col[0] + '40;color:' + col[1] + '">' + CAT_ICON[cat] + '</span>' +
+      '<span class="nm">' + esc(cat) + '</span>' +
+      '<span class="num"><b>' + comma(spent) + '</b>원' + (bud > 0 ? ' / ' + comma(bud) : '') + '</span>' +
+      '<span class="chev">▶</span></button>';
+    html += '<div class="catbar"><div class="track"><div class="fill" style="width:' + (bud > 0 ? clamp(r, 0, 100) : 0) + '%;background:linear-gradient(90deg,' + col[0] + ',' + col[1] + ')"></div></div>' +
+      '<div class="note"><span>' + (bud > 0 ? pct(r) + (r >= 100 ? ' · 초과 ' + comma(spent - bud) + '원' : ' · 남은 ' + comma(bud - spent) + '원') : '예산 미설정') + '</span>' +
+      '<span>' + (exp > 0 ? '지출의 ' + pct((spent / exp) * 100) : '') + '</span></div></div>';
+
+    if (isOpen) {
+      var rows = sh.filter(function (t) { return t.type === 'expense' && t.cat === cat; });
+      var msums = activeMethods(sh, cat);
+      html += '<div class="catd">';
+      if (msums.length) {
+        html += '<div class="msums">' + msums.map(function (x) {
+          var i = METHODS.indexOf(x.m); if (i < 0) i = 3;
+          return '<span class="pay p' + i + '" style="font-size:10px;padding:3px 8px">' + esc(x.m) + ' ' + comma(x.v) + '원</span>';
+        }).join('') + '</div>';
+      }
+      if (rows.length) {
+        html += '<div class="txns">' + sortTxns(rows).map(function (t) { return txRow(t); }).join('') + '</div>';
+      } else {
+        html += '<div class="catempty">이 분류에 아직 내역이 없어요</div>';
+      }
+      html += '<button class="widebtn solid" style="margin-top:8px;padding:9px" data-act="add-cat" data-cat="' + esc(cat) + '">＋ ' + esc(cat) + ' 지출 기록</button>';
+      html += '</div>';
+    }
+    html += '</div>';
+  });
+  html += '</section>';
+
+  /* 입금 · 저축 요약 */
+  var incMap = sumByTypeCat(sh, 'income');
+  var savMap = sumByTypeCat(sh, 'saving');
+  html += '<section class="sec"><div class="sumgrid">';
+  html += '<div class="sumcard"><h3>💰 이번 달 입금<span class="tot">' + comma(inc) + '원</span></h3>';
+  INC_CATS.forEach(function (c) {
+    html += '<div class="srow' + (incMap[c] ? '' : ' zero') + '"><span class="dotc" style="background:' + INC_COLOR[0] + '"></span>' +
+      esc(c) + '<b>' + comma(incMap[c]) + '원</b></div>';
+  });
+  html += '</div>';
+  html += '<div class="sumcard"><h3>🏦 이번 달 저축<span class="tot">' + comma(sav) + '원</span></h3>';
+  SAV_CATS.forEach(function (c) {
+    html += '<div class="srow' + (savMap[c] ? '' : ' zero') + '"><span class="dotc" style="background:' + SAV_COLOR[0] + '"></span>' +
+      esc(c) + '<b>' + comma(savMap[c]) + '원</b></div>';
+  });
+  html += '<button class="minibtn" data-act="fund">📈 펀드 수익률 · 원금 ' + comma(DB.fund.principal) + '원</button>';
+  html += '</div></div></section>';
+
+  /* 펀드 카드 */
+  var fc = fundCalc();
+  if (fc.principal > 0 || fc.rows.length) {
+    html += '<section class="sec"><div class="fundcard">' +
+      '<div class="fundtop">📈 펀드' + (fc.last ? ' · ' + md(fc.last.d) + ' 기준' : '') + '<button data-act="fund">수익률 기록</button></div>' +
+      '<div class="fundgrid">' +
+        '<div class="f">원금<b>' + comma(fc.principal) + '</b></div>' +
+        '<div class="f">평가금액<b>' + comma(fc.value) + '</b></div>' +
+        '<div class="f">손익<b class="' + (fc.profit >= 0 ? 'up' : 'down') + '">' + (fc.profit >= 0 ? '+' : '') + comma(fc.profit) + '</b></div>' +
+      '</div>' +
+      '<div class="fundhist">' +
+        '<div class="hrow">누적 수익률<b class="' + (fc.cum >= 0 ? 'up' : 'down') + '">' + (fc.cum >= 0 ? '+' : '') + fc.cum.toFixed(2) + '%</b></div>' +
+        fc.rows.slice(-3).reverse().map(function (r) {
+          return '<div class="hrow">' + md(r.d) + ' ' + (r.mode === 'cum' ? '누적' : '주간') + '<b class="' + (r.r >= 0 ? 'up' : 'down') + '">' +
+            (r.r >= 0 ? '+' : '') + r.r.toFixed(2) + '%</b></div>';
+        }).join('') +
+      '</div></div></section>';
+  }
+
+  html += '<p class="hint">중분류를 누르면 결제수단별 합계와 세부 내역이 펼쳐져요. 금액을 누르면 수정할 수 있어요.</p>';
+  return html;
+}
+
+/* ---------------- 부부 ---------------- */
+function viewCouple() {
+  var ym = UI.ym;
+  var sh = sharedTxns(ym);
+  var exp = sumOf(sh, 'expense'), inc = sumOf(sh, 'income'), sav = sumOf(sh, 'saving');
+  var st = settlement(ym);
+  var html = '';
+
+  html += '<section class="settle">' +
+    '<h3>🤝 월말 카드값 정산<span class="ym">' + ymLabel(ym) + '</span></h3>' +
+    '<div class="lead">부부 공동통장에서 각자 카드값으로 돌려줄 금액이에요.</div>';
+
+  ['jehun', 'jiwon'].forEach(function (p) {
+    var d = st.people[p];
+    var neg = d.commonForPersonal > 0;
+    html += '<div class="person"><div class="ptop"><span class="pdot" style="background:' + PERSON_COLOR[PEOPLE[p]] + '"></span>' + PEOPLE[p] +
+      '<span class="pflow' + (d.net < 0 ? ' neg' : '') + '">' + (d.net >= 0 ? '받을 금액 ' : '넣을 금액 ') + comma(Math.abs(d.net)) + '원</span></div>' +
+      '<div class="prow">' + PEOPLE[p] + ' 카드로 결제한 공동지출<b>+' + comma(d.paidByCard) + '원</b></div>' +
+      (neg ? '<div class="prow">공동 체크카드로 결제한 ' + PEOPLE[p] + ' 개인지출<b>−' + comma(d.commonForPersonal) + '원</b></div>' : '') +
+    '</div>';
+  });
+
+  html += '<div class="sfoot">공동 지출 <b>' + comma(st.totalShared) + '원</b> · 카드로 결제 <b>' +
+    comma(st.people.jehun.paidByCard + st.people.jiwon.paidByCard) + '원</b>' +
+    '<button class="copybtn" data-act="copy-settle">정산 복사</button></div>';
+  html += '</section>';
+
+  html += '<button class="widebtn" data-act="load-fixed">🔁 고정비 ‘지난달 불러오기’</button>';
+  html += '<div class="pillrow"><span class="pill">공동 입금 <b>' + comma(inc) + '</b></span>' +
+    '<span class="pill">공동 지출 <b>' + comma(exp) + '</b></span>' +
+    '<span class="pill">공동 저축 <b>' + comma(sav) + '</b></span></div>';
+
+  html += '<section class="sec"><div class="sechead"><span class="dot"></span><span class="t">부부 공동 내역</span>' +
+    '<span class="c"><b>' + sh.length + '</b>건</span></div>';
+  html += filterChips(['all', 'expense', 'income', 'saving']);
+  if (UI.q) html += searchBanner(sh.filter(function (t) { return matchesQuery(t, UI.q); }).length, '부부 공동');
+  var rows = sortTxns(sh.filter(function (t) { return (UI.filter === 'all' || t.type === UI.filter) && matchesQuery(t, UI.q); }));
+  if (rows.length) {
+    html += '<div class="catblock" style="padding:2px 12px;margin-top:8px">' + rows.map(function (t) { return txRow(t, { showOwner: true }); }).join('') + '</div>';
+  } else {
+    html += '<div class="catblock" style="padding:20px 12px;text-align:center;color:#B6A9A0;font-size:12px">' +
+      '<div style="font-size:22px;margin-bottom:6px">🧾</div>' + (UI.q ? '검색 결과가 없어요' : '이 달 공동 내역이 없어요') + '</div>';
+  }
+  html += '<div class="hint">제훈·지원 탭에서 <b>부부 공동</b>으로 기록한 지출도 여기에 함께 모여요.</div>';
+  html += '</section>';
+  return html;
+}
+
+/* ---------------- 개인 탭 ---------------- */
+function viewPerson(p) {
+  var ym = UI.ym;
+  var name = PEOPLE[p];
+  var person = personTxns(p, ym);
+  var own = person.filter(function (t) { return t.owner === p; });
+  var card = DB.settings.cards[p];
+  var usedAll = num(card.priorUsed) + cardUsageAll(p);
+  var cyc = cardUsageCycle(p);
+  var totalLimit = num(card.totalLimit), monthLimit = num(card.monthLimit);
+  var rAll = totalLimit > 0 ? (usedAll / totalLimit) * 100 : 0;
+  var rCyc = monthLimit > 0 ? (cyc.used / monthLimit) * 100 : 0;
+  var cAll = rAll >= 100 ? 'crit' : (rAll >= 80 ? 'warn' : '');
+  var cCyc = rCyc >= 100 ? 'crit' : (rCyc >= 80 ? 'warn' : '');
+
+  var expP = 0, incP = 0, savP = 0, sharedP = 0;
+  own.forEach(function (t) {
+    if (t.type === 'expense') { expP += t.amount; if (isShared(t)) sharedP += t.amount; }
+    else if (t.type === 'income') incP += t.amount;
+    else savP += t.amount;
+  });
+
+  var html = '';
+  html += '<section class="cardbox">' +
+    '<div class="cbhead"><span class="nm">💳 ' + name + ' 신용카드</span><span class="tag">카드 2개 게이지</span>' +
+      '<button data-act="settings">설정</button></div>' +
+    '<div class="gauge">' +
+      '<div class="gl"><span class="k">① 총 이용한도</span><b>' + comma(usedAll) + '</b><span class="of">/ ' + comma(totalLimit) + '원</span>' +
+        '<span class="pc ' + cAll + '">' + pct(rAll) + '</span></div>' +
+      '<div class="track"><div class="fill ' + cAll + '" style="width:' + clamp(rAll, 0, 100) + '%"></div></div>' +
+      (num(card.priorUsed) ? '<div class="cyc">기존 누적 ' + comma(card.priorUsed) + '원 + 이 앱 기록분</div>' : '') +
+    '</div>' +
+    '<div class="gauge">' +
+      '<div class="gl"><span class="k">② 이번 결제주기</span><b>' + comma(cyc.used) + '</b><span class="of">/ ' + comma(monthLimit) + '원</span>' +
+        '<span class="pc ' + cCyc + '">' + pct(rCyc) + '</span></div>' +
+      '<div class="track"><div class="fill ' + cCyc + '" style="width:' + clamp(rCyc, 0, 100) + '%"></div></div>' +
+      '<div class="cyc">' + md(cyc.range.start) + ' ~ ' + md(cyc.range.end) + ' 이용분 · <b>결제일 ' + md(cyc.range.end) + '</b>' +
+        (rCyc >= 80 ? ' · <b style="color:' + (rCyc >= 100 ? '#C2533A' : '#C67C1E') + '">' + (rCyc >= 100 ? '한도 초과' : '한도 임박') + '</b>' : '') + '</div>' +
+    '</div>' +
+  '</section>';
+
+  html += '<div class="pillrow"><span class="pill">이번 달 지출 <b>' + comma(expP) + '</b></span>' +
+    '<span class="pill">공동 포함 <b>' + comma(sharedP) + '</b></span>' +
+    '<span class="pill">입금 <b>' + comma(incP) + '</b></span>' +
+    '<span class="pill">저축 <b>' + comma(savP) + '</b></span></div>';
+
+  html += '<div class="quickrow">' +
+    '<button class="quickadd" data-act="add" data-split="personal">➕ ' + name + ' 지출</button>' +
+    '<button class="quickghost" data-act="add" data-split="shared" style="color:#4F7B46;border-color:#D9E7D2;background:#F7FBF4">🤝 공동 지출</button>' +
+  '</div>';
+  html += '<div class="hint">개인·공동 모두 <b>' + name + ' 카드 한도</b>에 합산돼요. 공동으로 기록하면 <b>메인·부부 탭</b>에도 자동 반영됩니다.</div>';
+
+  html += '<section class="sec"><div class="sechead"><span class="dot" style="background:' + PERSON_COLOR[name] + '"></span><span class="t">' + name + ' 내역</span>' +
+    '<span class="c"><b>' + person.length + '</b>건</span></div>';
+  html += filterChips(['all', 'expense', 'income', 'saving', 'shared', 'personal']);
+  if (UI.q) html += searchBanner(person.filter(function (t) { return matchesQuery(t, UI.q); }).length, name);
+  var rows = sortTxns(person.filter(function (t) {
+    if (UI.filter === 'shared') return isShared(t) && matchesQuery(t, UI.q);
+    if (UI.filter === 'personal') return !isShared(t) && matchesQuery(t, UI.q);
+    return (UI.filter === 'all' || t.type === UI.filter) && matchesQuery(t, UI.q);
+  }));
+  if (rows.length) {
+    html += '<div class="catblock" style="padding:2px 12px;margin-top:8px">' + rows.map(function (t) { return txRow(t); }).join('') + '</div>';
+  } else {
+    html += '<div class="catblock" style="padding:20px 12px;text-align:center;color:#B6A9A0;font-size:12px">' +
+      '<div style="font-size:22px;margin-bottom:6px">🧾</div>' + (UI.q ? '검색 결과가 없어요' : '이 달 내역이 없어요') + '</div>';
+  }
+  html += '</section>';
+  return html;
+}
+
+function filterChips(list) {
+  var label = { all: '전체', expense: '지출', income: '입금', saving: '저축', shared: '공동', personal: '개인' };
+  return '<div class="filters">' + list.map(function (k) {
+    return '<button class="fchip' + (UI.filter === k ? ' on' : '') + '" data-act="filter" data-v="' + k + '">' + label[k] + '</button>';
+  }).join('') + '</div>';
+}
+
+/* ---------------- render ---------------- */
+function render() {
+  var v = document.getElementById('view');
+  var html = '';
+  if (UI.tab === 'main') html = viewMain();
+  else if (UI.tab === 'couple') html = viewCouple();
+  else html = viewPerson(UI.tab);
+  v.innerHTML = html;
+  renderChrome();
+}

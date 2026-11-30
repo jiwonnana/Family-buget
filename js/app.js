@@ -1,0 +1,635 @@
+/* =========================================================
+   app.js — 화면 이벤트 · 입력/설정 모달 · 저장 · 시작
+   ========================================================= */
+'use strict';
+
+var sheetOpenFlag = false;
+var cfCb = null;
+var ed = null;
+var fundMode = 'weekly';
+var toastTimer = null;
+
+function sheetOpen() { return sheetOpenFlag; }
+function flashSaved() {}
+
+/* ---------------- toast / confirm ---------------- */
+function toast(msg) {
+  var el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.classList.remove('on'); }, 2000);
+}
+function confirmDlg(title, text, okLabel, cb, danger) {
+  document.getElementById('cfTitle').textContent = title;
+  document.getElementById('cfText').innerHTML = String(text).replace(/\n/g, '<br>');
+  var yes = document.getElementById('cfYes');
+  yes.textContent = okLabel || '확인';
+  yes.className = 'yes' + (danger ? ' danger' : '');
+  cfCb = cb;
+  document.getElementById('cfWrap').hidden = false;
+}
+function closeConfirm(ok) {
+  document.getElementById('cfWrap').hidden = true;
+  var cb = cfCb; cfCb = null;
+  if (ok && cb) cb();
+}
+
+/* ---------------- sheet ---------------- */
+function openSheet(html) {
+  var w = document.getElementById('sheetWrap');
+  document.getElementById('sheetInner').innerHTML = html;
+  w.hidden = false;
+  sheetOpenFlag = true;
+  document.body.classList.add('lock');
+  document.body.classList.add('sheet-open');
+}
+function closeSheet() {
+  var w = document.getElementById('sheetWrap');
+  w.hidden = true;
+  document.getElementById('sheetInner').innerHTML = '';
+  sheetOpenFlag = false;
+  document.body.classList.remove('lock');
+  document.body.classList.remove('sheet-open');
+  if (typeof mergedLive === 'function') mergedLive();
+}
+
+/* ---------------- 로컬/원격 문서 ---------------- */
+function getLocalDoc() {
+  return {
+    app: APP_NAME, version: DOC_VERSION, settings: DB.settings, txns: DB.txns,
+    fund: DB.fund, deleted: DB.deleted, updatedAt: DB.updatedAt
+  };
+}
+function applyRemoteDoc(data, at, opts) {
+  if (!data || typeof data !== 'object') return false;
+  var inc = JSON.parse(JSON.stringify(data));
+  inc.updatedAt = new Date(at || Date.now()).toISOString();
+  var merged = mergeDocs(getLocalDoc(), inc);
+  if (!merged.txns.length && !merged.updatedAt) return false;
+  merged.updatedAt = inc.updatedAt;
+  DB = merged;
+  saveLocal(DB.updatedAt);
+  render();
+  if (!opts || !opts.silent) toast('다른 기기에서 바뀐 내용을 불러왔어요');
+  return true;
+}
+function commit(msg) {
+  touch();
+  render();
+  if (typeof queuePush === 'function') queuePush();
+  if (msg) toast(msg);
+}
+
+/* ---------------- 입력 모달 ---------------- */
+function catsFor(type) {
+  return type === 'expense' ? EXP_CATS : (type === 'income' ? INC_CATS : SAV_CATS);
+}
+function openEditor(opts) {
+  opts = opts || {};
+  if (opts.id) {
+    var t = null;
+    for (var i = 0; i < DB.txns.length; i++) if (DB.txns[i].id === opts.id) { t = DB.txns[i]; break; }
+    if (!t) { toast('내역을 찾지 못했어요'); return; }
+    ed = {
+      id: t.id, type: t.type, cat: t.cat, method: t.method, owner: t.owner,
+      shared: isShared(t), amount: t.amount, date: t.date, memo: t.memo
+    };
+  } else {
+    var tab = opts.tab || UI.tab;
+    var owner = tab === 'jehun' ? 'jehun' : (tab === 'jiwon' ? 'jiwon' : '부부');
+    var type = opts.type || 'expense';
+    var cats = catsFor(type);
+    var cat = (opts.cat && cats.indexOf(opts.cat) >= 0) ? opts.cat : cats[0];
+    ed = {
+      id: null, type: type, cat: cat,
+      method: owner === 'jehun' ? '제훈 신용카드' : (owner === 'jiwon' ? '지원 신용카드' : '부부 체크카드'),
+      owner: owner, shared: owner === '부부' ? true : (opts.split === 'shared'),
+      amount: 0,
+      date: opts.date || (UI.ym === thisYM() ? todayISO() : isoOnDay(UI.ym, Math.min(Number(todayISO().slice(8, 10)), daysInMonth(UI.ym)))),
+      memo: '',
+      keepView: !!opts.keepView
+    };
+  }
+  renderEditor();
+}
+function renderEditor() {
+  var type = ed.type;
+  var cats = catsFor(type);
+  var title = ed.id ? '내역 수정' : (type === 'expense' ? '지출 입력' : (type === 'income' ? '입금 입력' : '저축 입력'));
+  var h = '';
+  h += '<div class="sheethead"><h2>' + title + '</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>';
+  h += '<div class="sheetbody">';
+  h += '<div class="seg big">' +
+    '<button data-act="ed-type" data-v="expense" class="' + (type === 'expense' ? 'on' : '') + '">지출</button>' +
+    '<button data-act="ed-type" data-v="income" class="' + (type === 'income' ? 'on' : '') + '">입금</button>' +
+    '<button data-act="ed-type" data-v="saving" class="' + (type === 'saving' ? 'on' : '') + '">저축</button>' +
+  '</div>';
+
+  h += '<label class="amountbox"><span class="cur">₩</span>' +
+    '<input id="edAmount" type="text" inputmode="numeric" autocomplete="off" placeholder="0" value="' + (ed.amount ? comma(ed.amount) : '') + '"></label>';
+  h += '<div class="quickamts">' +
+    '<button data-act="amt-add" data-v="1000">+1천</button>' +
+    '<button data-act="amt-add" data-v="10000">+1만</button>' +
+    '<button data-act="amt-add" data-v="50000">+5만</button>' +
+    '<button data-act="amt-add" data-v="100000">+10만</button>' +
+    '<button class="clr" data-act="amt-clear">지우기</button></div>';
+
+  h += '<div class="fld"><div class="lab">' + (type === 'expense' ? '중분류' : '분류') + '</div><div class="chips">' +
+    cats.map(function (c) {
+      var ic = type === 'expense' ? CAT_ICON[c] : (type === 'income' ? INC_ICON[c] : SAV_ICON[c]);
+      return '<button class="chip' + (ed.cat === c ? ' on' : '') + '" data-act="ed-cat" data-v="' + esc(c) + '">' + ic + ' ' + esc(c) + '</button>';
+    }).join('') + '</div></div>';
+
+  if (type === 'expense') {
+    h += '<div class="fld"><div class="lab">결제수단</div><div class="chips">' +
+      METHODS.map(function (m, i) {
+        return '<button class="chip m' + i + (ed.method === m ? ' on' : '') + '" data-act="ed-method" data-v="' + esc(m) + '">' + esc(m) + '</button>';
+      }).join('') + '</div></div>';
+  }
+
+  if (ed.owner !== '부부') {
+    h += '<div class="fld"><div class="lab">누구 지출인가요? <span class="sub">공동이면 부부 탭에도 함께 보여요</span></div>' +
+      '<div class="seg2">' +
+        '<button data-act="ed-split" data-v="personal" class="' + (!ed.shared ? 'on' : '') + '">🙋 ' + PEOPLE[ed.owner] + ' 개인</button>' +
+        '<button data-act="ed-split" data-v="shared" class="' + (ed.shared ? 'on' : '') + '">🤝 부부 공동</button>' +
+      '</div></div>';
+  } else {
+    h += '<div class="note">부부 공동 내역으로 저장돼요. 제훈·지원 카드로 결제했다면 결제수단을 바꿔 주세요 — 그 카드 한도에도 함께 잡혀요.</div>';
+  }
+
+  h += '<div class="io2" style="margin-top:12px">' +
+    '<label class="field" style="flex:0 0 42%"><span>날짜</span><input id="edDate" type="date" value="' + esc(ed.date) + '"></label>' +
+    '<label class="field" style="flex:1"><span>메모</span><input id="edMemo" type="text" maxlength="40" placeholder="예: 이마트 장보기" value="' + esc(ed.memo) + '"></label>' +
+  '</div>';
+  h += '<div class="edmsg" id="edMsg"></div>';
+  h += '</div>';
+
+  h += '<div class="sheetfoot">' +
+    (ed.id ? '<button class="btn ghost" data-act="ed-delete">삭제</button>' : '') +
+    '<button class="btn primary" data-act="ed-save">저장</button></div>';
+
+  openSheet(h);
+  setTimeout(function () {
+    var a = document.getElementById('edAmount');
+    if (a && !ed.id) { try { a.focus(); } catch (e) {} }
+  }, 240);
+}
+function readEditorFields() {
+  var a = document.getElementById('edAmount');
+  var d = document.getElementById('edDate');
+  var m = document.getElementById('edMemo');
+  if (a) ed.amount = num(a.value);
+  if (d && d.value) ed.date = d.value;
+  if (m) ed.memo = m.value.slice(0, 40);
+}
+function saveEditor() {
+  readEditorFields();
+  if (!(ed.amount > 0)) {
+    document.getElementById('edMsg').textContent = '금액을 입력해 주세요';
+    var a = document.getElementById('edAmount');
+    if (a) a.focus();
+    return;
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ed.date)) { document.getElementById('edMsg').textContent = '날짜를 확인해 주세요'; return; }
+  var rec = cleanTxn({
+    id: ed.id || uid(), date: ed.date, type: ed.type, cat: ed.cat, amount: ed.amount,
+    method: ed.type === 'expense' ? ed.method : '현금·이체',
+    owner: ed.owner, shared: ed.owner === '부부' ? true : ed.shared,
+    memo: ed.memo, created: new Date().toISOString()
+  });
+  if (ed.id) {
+    for (var i = 0; i < DB.txns.length; i++) if (DB.txns[i].id === ed.id) { DB.txns[i] = rec; break; }
+  } else {
+    DB.txns.push(rec);
+  }
+  if (!ed.keepView && ed.date.slice(0, 7) !== UI.ym) UI.ym = ed.date.slice(0, 7);
+  var wasEdit = !!ed.id;
+  commit(wasEdit ? '수정했어요' : '저장했어요 · ' + comma(rec.amount) + '원');
+  closeSheet();
+}
+function deleteEditing() {
+  if (!ed || !ed.id) return;
+  var id = ed.id;
+  confirmDlg('내역을 지울까요?', '지운 내역은 되돌릴 수 없어요.', '지우기', function () {
+    DB.txns = DB.txns.filter(function (t) { return t.id !== id; });
+    DB.deleted = (DB.deleted || []).concat([{ id: id, at: Date.now() }]).slice(-300);
+    commit('지웠어요');
+    closeSheet();
+  }, true);
+}
+
+/* ---------------- 설정 ---------------- */
+function openSettings() {
+  var b = DB.settings.budget;
+  var h = '';
+  h += '<div class="sheethead"><h2>⚙️ 설정</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>';
+  h += '<div class="sheetbody">';
+
+  h += '<div class="setsec"><h3>💰 월 예산</h3><div class="setgrid">' +
+    '<label class="field full"><span>전체 예산 (원)</span><input id="st-total" inputmode="numeric" value="' + comma(b.total) + '"></label>' +
+    '<label class="field full"><span>임시 기준 예산 (전달 수입이 없을 때만)</span><input id="st-fallback" inputmode="numeric" value="' + comma(b.fallback) + '"></label>' +
+    EXP_CATS.map(function (c) {
+      return '<label class="field"><span>' + CAT_ICON[c] + ' ' + c + '</span><input id="st-cat-' + c + '" inputmode="numeric" value="' + comma(b.cats[c]) + '"></label>';
+    }).join('') + '</div>' +
+    '<div class="sethelp">맨 위 게이지는 기본으로 <b>전달 전체 수입</b>을 기준으로 해요. 전달 수입이 0원일 때만 아래 임시 기준 예산이 쓰이고(0원이면 사용 안 함), 중분류 예산은 분류별 게이지에 쓰여요.</div></div>';
+
+  ['jehun', 'jiwon'].forEach(function (p) {
+    var c = DB.settings.cards[p];
+    h += '<div class="setsec"><h3>💳 ' + PEOPLE[p] + ' 신용카드</h3><div class="setgrid">' +
+      '<label class="field"><span>총 한도</span><input id="st-' + p + '-total" inputmode="numeric" value="' + comma(c.totalLimit) + '"></label>' +
+      '<label class="field"><span>월 목표 한도</span><input id="st-' + p + '-month" inputmode="numeric" value="' + comma(c.monthLimit) + '"></label>' +
+      '<label class="field"><span>결제일 (1~28)</span><input id="st-' + p + '-stmt" inputmode="numeric" value="' + c.statementDay + '"></label>' +
+      '<label class="field"><span>이용기간 시작일 (1~28)</span><input id="st-' + p + '-start" inputmode="numeric" value="' + c.startDay + '"></label>' +
+      '<label class="field full"><span>기존 누적 사용액 (앱 시작 전)</span><input id="st-' + p + '-prior" inputmode="numeric" value="' + comma(c.priorUsed) + '"></label>' +
+    '</div><div class="sethelp">예: 결제일 14일 · 시작일 15일 → 매달 15일~다음달 14일 사용분이 ②번 게이지에 잡혀요.</div></div>';
+  });
+
+  h += '<div class="setsec"><h3>📈 펀드</h3><label class="field"><span>펀드 원금</span><input id="st-principal" inputmode="numeric" value="' + comma(DB.fund.principal) + '"></label>' +
+    '<div class="sethelp">매주 수익률을 기록하면 평가금액·손익이 자동 계산돼요. <b data-act="fund" style="color:#B4623F;text-decoration:underline">펀드 수익률 열기</b></div></div>';
+
+  h += '<div class="setsec"><h3>🔗 공유</h3>' +
+    '<div class="sharelink"><input id="st-link" readonly value="' + esc(shareURL()) + '"><button data-act="link-copy">복사</button></div>' +
+    '<div class="dbstate"><span class="net ' + (netState === 'poll' ? 'syncing' : netState) + '"><i></i>' + esc(NETTXT[netState] || '') + '</span>' +
+    '<span style="color:#B6A9A0">방 코드 ' + esc(roomId) + '</span></div>' +
+    '<div class="sethelp">같은 링크를 열면 부부가 같은 가계부를 실시간으로 함께 써요.</div></div>';
+
+  h += '<div class="setsec"><h3>🧾 데이터</h3>' +
+    '<button class="widebtn solid" data-act="csv">⬇️ 이번 달 내역 CSV(엑셀)로 내려받기</button>' +
+    '<button class="widebtn" data-act="sample">🐷 예시 데이터 채워 보기</button>' +
+    '<button class="widebtn" data-act="reset" style="color:#C2533A;border-color:#F3C9BE">전체 기록 지우기</button></div>';
+
+  h += '</div><div class="sheetfoot"><button class="btn primary" data-act="st-save">설정 저장</button></div>';
+  openSheet(h);
+}
+function saveSettings() {
+  function gv(id) { var el = document.getElementById(id); return el ? num(el.value) : 0; }
+  var b = DB.settings.budget;
+  b.total = gv('st-total');
+  b.fallback = gv('st-fallback');
+  EXP_CATS.forEach(function (c) { b.cats[c] = gv('st-cat-' + c); });
+  ['jehun', 'jiwon'].forEach(function (p) {
+    var c = DB.settings.cards[p];
+    c.totalLimit = gv('st-' + p + '-total');
+    c.monthLimit = gv('st-' + p + '-month');
+    c.statementDay = clamp(gv('st-' + p + '-stmt') || 14, 1, 28);
+    c.startDay = clamp(gv('st-' + p + '-start') || ((c.statementDay % 28) + 1), 1, 28);
+    c.priorUsed = gv('st-' + p + '-prior');
+  });
+  DB.fund.principal = gv('st-principal');
+  closeSheet();
+  commit('설정을 저장했어요');
+}
+
+/* ---------------- 펀드 ---------------- */
+function openFund() {
+  var f = DB.fund;
+  var fc = fundCalc();
+  var h = '';
+  h += '<div class="sheethead"><h2>📈 펀드 수익률</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>';
+  h += '<div class="sheetbody">';
+  h += '<label class="field" style="margin-top:4px"><span>펀드 원금 (원)</span><input id="fd-principal" inputmode="numeric" value="' + comma(f.principal) + '"></label>';
+  h += '<div class="fundgrid" style="margin-top:9px">' +
+    '<div class="f">원금<b>' + comma(fc.principal) + '</b></div>' +
+    '<div class="f">평가금액<b>' + comma(fc.value) + '</b></div>' +
+    '<div class="f">손익<b class="' + (fc.profit >= 0 ? 'up' : 'down') + '">' + (fc.profit >= 0 ? '+' : '') + comma(fc.profit) + '</b></div>' +
+  '</div>';
+  h += '<div class="fundhist"><div class="hrow">누적 수익률<b class="' + (fc.cum >= 0 ? 'up' : 'down') + '">' + (fc.cum >= 0 ? '+' : '') + fc.cum.toFixed(2) + '%</b></div></div>';
+
+  h += '<div class="setsec" style="margin-top:14px"><h3>이번 주 수익률 기록</h3>' +
+    '<div class="seg2" style="margin-bottom:7px">' +
+      '<button data-act="fund-mode" data-v="weekly" class="' + (fundMode === 'weekly' ? 'on' : '') + '">주간 등락률 %</button>' +
+      '<button data-act="fund-mode" data-v="cum" class="' + (fundMode === 'cum' ? 'on' : '') + '">누적 수익률 %</button>' +
+    '</div>' +
+    '<div class="io2">' +
+      '<label class="field" style="flex:0 0 46%"><span>기준일</span><input id="fd-date" type="date" value="' + todayISO() + '"></label>' +
+      '<label class="field" style="flex:1"><span>수익률 (%)</span><input id="fd-rate" inputmode="decimal" placeholder="예: 1.2"></label>' +
+    '</div>' +
+    '<button class="widebtn solid" data-act="fund-add" style="border-color:#EBD9AE;background:#FFF8E6;color:#8E6A22">기록 추가</button>' +
+    '<div class="sethelp">주간 등락률은 매주 변동률을 복리로 쌓고, 누적 수익률은 그 시점의 총 수익률로 계산해요.</div></div>';
+
+  h += '<div class="setsec"><h3>주간 히스토리 (' + fc.rows.length + '주)</h3>';
+  if (!fc.rows.length) {
+    h += '<div class="sethelp">아직 기록이 없어요. 원금을 넣고 첫 주 수익률을 기록해 보세요.</div>';
+  } else {
+    fc.rows.slice().reverse().forEach(function (r) {
+      h += '<div class="fundhist" style="border-top:0;padding:0"><div class="hrow" style="font-size:11.5px;padding:6px 0;border-bottom:1px solid #F6EFE7">' +
+        '<b style="margin:0;color:#5D4A1E;font-weight:700">' + r.d + '</b>' +
+        '<span>' + (r.mode === 'cum' ? '누적' : '주간') + ' ' + (r.r >= 0 ? '+' : '') + r.r.toFixed(2) + '%</span>' +
+        '<b class="' + (r.r >= 0 ? 'up' : 'down') + '">' + comma(r.value) + '원</b>' +
+        '<button data-act="fund-del" data-d="' + r.d + '" style="border:0;background:none;color:#B6A9A0;font-size:13px;padding:0 2px">✕</button></div></div>';
+    });
+  }
+  h += '</div></div>';
+  openSheet(h);
+}
+function addFundWeek() {
+  var dEl = document.getElementById('fd-date');
+  var rEl = document.getElementById('fd-rate');
+  var d = dEl ? dEl.value : todayISO();
+  var r = rEl && rEl.value !== '' ? num(rEl.value) : null;
+  if (r === null) { toast('수익률(%)을 입력해 주세요'); if (rEl) rEl.focus(); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { toast('기준일을 확인해 주세요'); return; }
+  DB.fund.weeks = (DB.fund.weeks || []).filter(function (w) { return w.d !== d; });
+  DB.fund.weeks.push({ d: d, r: r, mode: fundMode });
+  DB.fund.weeks.sort(function (a, b) { return a.d < b.d ? -1 : 1; });
+  var pEl = document.getElementById('fd-principal');
+  if (pEl) DB.fund.principal = num(pEl.value);
+  commit('');
+  var wasOpen = true;
+  openFund();
+  toast(wasOpen ? '수익률을 기록했어요' : '');
+}
+
+/* ---------------- 공유 / 복사 ---------------- */
+function copyText(text, okMsg) {
+  var ok = function () { toast(okMsg || '복사했어요'); };
+  var fallback = function () {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    try {
+      ta.focus(); ta.select();
+      if (ta.setSelectionRange) ta.setSelectionRange(0, text.length);
+      var done = document.execCommand('copy');
+      ta.remove();
+      if (done) { ok(); return; }
+    } catch (e) { try { ta.remove(); } catch (e2) {} }
+    toast('길게 눌러서 복사해 주세요');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, fallback);
+  else fallback();
+}
+function openShare() {
+  var h = '';
+  h += '<div class="sheethead"><h2>🔗 공유</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>';
+  h += '<div class="sheetbody">' +
+    '<p class="hint" style="margin-top:0">아래 링크를 남편 폰에서 열면 <b>같은 가계부</b>를 함께 보고 고칠 수 있어요. 한쪽에서 입력하면 다른 쪽에 바로 나타나요.</p>' +
+    '<div class="sharelink"><input readonly value="' + esc(shareURL()) + '"><button data-act="link-copy">복사</button></div>' +
+    '<div class="note" style="margin-top:12px">방 코드 <b>' + esc(roomId) + '</b><br>연결 상태 <b>' + esc(NETTXT[netState] || '') + '</b><br>' +
+    '링크를 아는 사람만 이 가계부를 열 수 있어요.</div>' +
+    '<div class="hint">아이폰은 사파리에서 <b>공유 → 홈 화면에 추가</b>를 하면 앱처럼 열려요.</div>' +
+  '</div><div class="sheetfoot"><button class="btn primary" data-act="link-copy">공유 링크 복사</button></div>';
+  openSheet(h);
+}
+function settlementText() {
+  var ym = UI.ym;
+  var st = settlement(ym);
+  var lines = ['[' + ymLabel(ym) + ' 부부 카드값 정산]'];
+  ['jehun', 'jiwon'].forEach(function (p) {
+    var d = st.people[p];
+    lines.push('· ' + PEOPLE[p] + ': ' + (d.net >= 0 ? '받을 ' : '넣을 ') + comma(Math.abs(d.net)) + '원');
+    lines.push('   (' + PEOPLE[p] + ' 카드 공동지출 ' + comma(d.paidByCard) + '원' +
+      (d.commonForPersonal ? ' / 공동카드로 결제한 개인지출 ' + comma(d.commonForPersonal) + '원' : '') + ')');
+  });
+  lines.push('· 공동 지출 합계 ' + comma(st.totalShared) + '원');
+  lines.push('· 부부 공동통장에서 나갈 카드값 ' + comma(st.people.jehun.paidByCard + st.people.jiwon.paidByCard) + '원');
+  return lines.join('\n');
+}
+
+/* ---------------- CSV ---------------- */
+function exportCSV() {
+  var list = (UI.tab === 'main' || UI.tab === 'couple') ? sharedTxns(UI.ym) : personTxns(UI.tab, UI.ym);
+  if (UI.q) list = list.filter(function (t) { return matchesQuery(t, UI.q); });
+  if (!list.length) { toast('내려받을 내역이 없어요'); return; }
+  var who = UI.tab === 'main' || UI.tab === 'couple' ? '부부공동' : PEOPLE[UI.tab];
+  var name = '가계부-' + UI.ym + '-' + who + '.csv';
+  var blob = new Blob([buildCSV(list)], { type: 'text/csv;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+  toast(name + ' 내려받는 중');
+}
+
+/* ---------------- 고정비 불러오기 ---------------- */
+function loadFixedCosts() {
+  var prev = shiftYM(UI.ym, -1);
+  var src = sharedTxns(prev).filter(function (t) { return t.type === 'expense' && t.cat === '고정비'; });
+  if (!src.length) { toast(ymShort(prev) + '에 고정비 내역이 없어요'); return; }
+  var exists = sharedTxns(UI.ym).filter(function (t) { return t.type === 'expense' && t.cat === '고정비'; });
+  var toAdd = src.filter(function (t) {
+    return !exists.some(function (e) { return e.memo === t.memo && e.amount === t.amount; });
+  });
+  if (!toAdd.length) { toast('이번 달에 이미 다 불러왔어요'); return; }
+  confirmDlg('고정비 불러오기', ymShort(prev) + ' 고정비 ' + toAdd.length + '건을 ' + ymShort(UI.ym) + '에 넣을까요?\n같은 날짜로 맞춰서 넣어요.', '불러오기', function () {
+    toAdd.forEach(function (t) {
+      DB.txns.push(cleanTxn({
+        id: uid(), date: isoOnDay(UI.ym, Number(t.date.slice(8, 10))), type: 'expense', cat: '고정비',
+        amount: t.amount, method: t.method, owner: t.owner, shared: isShared(t), memo: t.memo,
+        created: new Date().toISOString()
+      }));
+    });
+    commit('고정비 ' + toAdd.length + '건을 불러왔어요');
+  });
+}
+
+/* ---------------- 예시 데이터 / 초기화 ---------------- */
+function insertSample() {
+  var sample = sampleDoc(UI.ym);
+  var ids = {};
+  DB.txns.forEach(function (t) { ids[t.id] = true; });
+  var added = 0;
+  sample.txns.forEach(function (t) { if (!ids[t.id]) { DB.txns.push(t); added++; } });
+  if (!DB.fund.principal) DB.fund = sample.fund;
+  commit(added ? '예시 ' + added + '건을 넣었어요' : '이미 예시 데이터가 있어요');
+}
+function resetAll() {
+  confirmDlg('전체 기록을 지울까요?', '이 방의 모든 내역·설정이 지워져요. 되돌릴 수 없어요.', '전부 지우기', function () {
+    /* 지운 내역을 기록해 두어야 다른 기기와 다시 맞출 때 되살아나지 않아요. */
+    var now = Date.now();
+    var dels = DB.txns.map(function (t) { return { id: t.id, at: now }; }).concat(DB.deleted || []).slice(-300);
+    DB = defaultDoc();
+    DB.deleted = dels;
+    commit('모두 지웠어요');
+  }, true);
+}
+
+/* ---------------- 월 선택 ---------------- */
+function openMonthPicker() {
+  var y = UI.mpy;
+  var h = '';
+  h += '<div class="sheethead"><h2>월 선택</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>';
+  h += '<div class="sheetbody"><div class="yearrow"><button data-act="mp-year" data-v="-1">‹</button><b>' + y + '년</b>' +
+    '<button data-act="mp-year" data-v="1">›</button></div><div class="mpgrid">';
+  for (var m = 1; m <= 12; m++) {
+    var ym = y + '-' + pad2(m);
+    h += '<button data-act="mp-set" data-v="' + ym + '" class="' + (ym === UI.ym ? 'on' : '') + '">' + m + '월</button>';
+  }
+  h += '</div><button class="widebtn solid" data-act="mp-today" style="margin-top:12px">이번 달로</button></div>';
+  openSheet(h);
+}
+
+/* ---------------- 이벤트 ---------------- */
+document.addEventListener('click', function (e) {
+  var el = e.target.closest('[data-act]');
+  if (!el) return;
+  var act = el.getAttribute('data-act');
+
+  if (act === 'tab') {
+    UI.tab = el.getAttribute('data-tab');
+    UI.filter = 'all';
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  if (act === 'filter') { UI.filter = el.getAttribute('data-v'); render(); return; }
+  if (act === 'prev-month') { UI.ym = shiftYM(UI.ym, -1); UI.mpy = Number(UI.ym.slice(0, 4)); render(); return; }
+  if (act === 'next-month') { UI.ym = shiftYM(UI.ym, 1); UI.mpy = Number(UI.ym.slice(0, 4)); render(); return; }
+  if (act === 'pick-month') { UI.mpy = Number(UI.ym.slice(0, 4)); openMonthPicker(); return; }
+  if (act === 'mp-year') { UI.mpy += Number(el.getAttribute('data-v')); openMonthPicker(); return; }
+  if (act === 'mp-set') { UI.ym = el.getAttribute('data-v'); closeSheet(); render(); return; }
+  if (act === 'mp-today') { UI.ym = thisYM(); closeSheet(); render(); return; }
+
+  if (act === 'search-toggle') {
+    var w = document.getElementById('searchWrap');
+    w.classList.toggle('open');
+    document.getElementById('searchBtn').classList.toggle('on', w.classList.contains('open'));
+    if (w.classList.contains('open')) setTimeout(function () { document.getElementById('search').focus(); }, 80);
+    return;
+  }
+  if (act === 'search-clear') {
+    var s = document.getElementById('search');
+    if (s) s.value = '';
+    UI.q = '';
+    render();
+    return;
+  }
+  if (act === 'csv') { exportCSV(); return; }
+
+  if (act === 'gauge') { UI.gauge = el.getAttribute('data-v'); render(); return; }
+  if (act === 'toggle-cat') {
+    var cat = el.getAttribute('data-cat');
+    UI.open[cat] = !UI.open[cat];
+    render();
+    return;
+  }
+  if (act === 'quick-add') { openEditor({ tab: 'main', type: 'expense' }); return; }
+  if (act === 'prev-income') {
+    var pv = shiftYM(UI.ym, -1);
+    openEditor({ tab: 'couple', type: 'income', date: pv + '-01', keepView: true });
+    return;
+  }
+  if (act === 'quick-income') { openEditor({ tab: UI.tab, type: 'income' }); return; }
+  if (act === 'add') { openEditor({ tab: UI.tab, type: 'expense', split: el.getAttribute('data-split') || 'personal' }); return; }
+  if (act === 'add-cat') { openEditor({ tab: UI.tab, type: 'expense', cat: el.getAttribute('data-cat') }); return; }
+  if (act === 'edit') { openEditor({ id: el.getAttribute('data-id') }); return; }
+  if (act === 'sample') {
+    confirmDlg('예시 데이터를 넣을까요?', '이번 달 예시 내역이 채워져요. 언제든 설정에서 지울 수 있어요.', '넣기', insertSample);
+    return;
+  }
+  if (act === 'load-fixed') { loadFixedCosts(); return; }
+  if (act === 'copy-settle') { copyText(settlementText(), '정산 내역을 복사했어요'); return; }
+
+  if (act === 'settings') { openSettings(); return; }
+  if (act === 'st-save') { saveSettings(); return; }
+  if (act === 'reset') { resetAll(); return; }
+  if (act === 'share') { openShare(); return; }
+  if (act === 'link-copy') { copyText(shareURL(), '공유 링크를 복사했어요'); return; }
+  if (act === 'fund') { closeSheet(); setTimeout(openFund, 30); return; }
+  if (act === 'fund-mode') { fundMode = el.getAttribute('data-v'); readFundInputs(); openFund(); return; }
+  if (act === 'fund-add') { addFundWeek(); return; }
+  if (act === 'fund-del') {
+    var dd = el.getAttribute('data-d');
+    confirmDlg('이 주 기록을 지울까요?', dd + ' 수익률 기록을 지워요.', '지우기', function () {
+      readFundInputs();
+      DB.fund.weeks = DB.fund.weeks.filter(function (w) { return w.d !== dd; });
+      commit('');
+      openFund();
+    }, true);
+    return;
+  }
+  if (act === 'sync-now') {
+    if (typeof refreshNow === 'function') { refreshNow(); toast('새로고침 중…'); }
+    return;
+  }
+  if (act === 'sync-note-close') { syncNoteClosed[syncNoteKind || 'note'] = true; document.getElementById('syncwarn').hidden = true; return; }
+  if (act === 'close-sheet') { closeSheet(); return; }
+
+  /* editor */
+  if (act === 'ed-type') {
+    readEditorFields();
+    var nt = el.getAttribute('data-v');
+    if (nt !== ed.type) { ed.type = nt; ed.cat = catsFor(nt)[0]; }
+    if (nt !== 'expense') ed.method = '현금·이체';
+    else if (ed.method === '현금·이체') ed.method = ed.owner === 'jehun' ? '제훈 신용카드' : (ed.owner === 'jiwon' ? '지원 신용카드' : '부부 체크카드');
+    renderEditor();
+    return;
+  }
+  if (act === 'ed-cat') { readEditorFields(); ed.cat = el.getAttribute('data-v'); renderEditor(); return; }
+  if (act === 'ed-method') { readEditorFields(); ed.method = el.getAttribute('data-v'); renderEditor(); return; }
+  if (act === 'ed-split') { readEditorFields(); ed.shared = el.getAttribute('data-v') === 'shared'; renderEditor(); return; }
+  if (act === 'amt-add') { readEditorFields(); ed.amount = (ed.amount || 0) + num(el.getAttribute('data-v')); renderEditor(); return; }
+  if (act === 'amt-clear') { readEditorFields(); ed.amount = 0; renderEditor(); return; }
+  if (act === 'ed-save') { saveEditor(); return; }
+  if (act === 'ed-delete') { deleteEditing(); return; }
+});
+function readFundInputs() {
+  var p = document.getElementById('fd-principal');
+  if (p) DB.fund.principal = num(p.value);
+}
+
+document.addEventListener('input', function (e) {
+  var t = e.target;
+  if (!t) return;
+  if (t.id === 'search') { UI.q = String(t.value || '').trim(); render(); return; }
+  if (t.id === 'edAmount') {
+    var digits = String(t.value || '').replace(/[^0-9]/g, '').slice(0, 12);
+    t.value = digits ? comma(digits) : '';
+    return;
+  }
+  if (/^st-|^fd-/.test(t.id) && t.inputMode === 'numeric' && /^[\d,]*$/.test(t.value)) {
+    var d2 = String(t.value || '').replace(/[^0-9]/g, '');
+    t.value = d2 ? comma(d2) : '';
+  }
+});
+document.addEventListener('change', function (e) {
+  var t = e.target;
+  if (!t) return;
+  if (t.id === 'fd-principal') { DB.fund.principal = num(t.value); commit(''); }
+});
+
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') {
+    if (!document.getElementById('cfWrap').hidden) closeConfirm(false);
+    else if (sheetOpenFlag) closeSheet();
+  }
+  if (e.key === 'Enter' && e.target && e.target.id === 'edAmount') {
+    e.preventDefault();
+    var m = document.getElementById('edMemo');
+    if (m) m.focus();
+  }
+});
+
+document.getElementById('cfYes').addEventListener('click', function () { closeConfirm(true); });
+document.getElementById('cfNo').addEventListener('click', function () { closeConfirm(false); });
+document.getElementById('cfWrap').addEventListener('click', function (e) { if (e.target === this || e.target.className === 'veil') closeConfirm(false); });
+
+/* ---------------- 시작 ---------------- */
+(function boot() {
+  ROOM = resolveRoom();
+  var loaded = loadLocal();
+  DB = loaded ? ensureDoc(loaded) : defaultDoc();
+  bindSearchState();
+  render();
+  if (typeof syncInit === 'function') syncInit();
+  setTimeout(render, 0);
+  document.body.classList.remove('lock');
+})();
+
+function bindSearchState() {
+  if (UI.q) {
+    document.getElementById('searchWrap').classList.add('open');
+    var s = document.getElementById('search');
+    if (s) s.value = UI.q;
+  }
+}
+window.addEventListener('load', function () {
+  if (UI.q) {
+    var s = document.getElementById('search');
+    if (s) s.value = UI.q;
+  }
+});
