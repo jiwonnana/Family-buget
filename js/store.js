@@ -23,7 +23,7 @@ var SUBCATS = {
   '개인지출': PERSONAL_SUBS
 };
 var INC_CATS = ['정기월급', '상여금', '기타수입'];
-var SAV_CATS = ['적금', '펀드', '연저펀', '비상금'];
+var SAV_CATS = ['적금', '펀드', '연저펀', '군인공제회', '비상금'];
 
 /* ---------------- 실제 보유 카드 ----------------
    제훈: 신용 2(농협·국민) + 체크 2(용돈체크·부부체크)
@@ -72,7 +72,7 @@ var PERSONAL_COLOR = {
   '기타':     ['#E0D3C6', '#8A6A52']
 };
 var INC_ICON = { '정기월급': '💰', '상여금': '🎁', '기타수입': '🌱' };
-var SAV_ICON = { '적금': '🏦', '펀드': '📈', '연저펀': '🪴', '비상금': '🛟' };
+var SAV_ICON = { '적금': '🏦', '펀드': '📈', '연저펀': '🪴', '군인공제회': '🎖️', '비상금': '🛟' };
 var INC_COLOR = ['#E6D5C8', '#8A6A52'];
 var SAV_COLOR = ['#C5D9EE', '#4A6E9B'];
 
@@ -110,6 +110,7 @@ function defaultDoc() {
     savingAccounts: [],
     fundAccounts: [],
     pensionAccounts: [],
+    militaryAccounts: [],
     emergencyLogs: [],
     fundHistory: [],
     pensionHistory: [],
@@ -302,6 +303,9 @@ function ensureDoc(d) {
       balance: num(x.balance), rate: num(x.rate),
       date: String(x.date || ''), status: cleanStatus(x.status), memo: String(x.memo || '')
     };
+  }) : [];
+  out.militaryAccounts = Array.isArray(d.militaryAccounts) ? d.militaryAccounts.filter(function (x) { return x && x.id; }).map(function (x) {
+    return { id: String(x.id), name: String(x.name || '군인공제회 퇴직급여'), balance: num(x.balance), rate: num(x.rate), status: cleanStatus(x.status), memo: String(x.memo || '') };
   }) : [];
   out.emergencyLogs = Array.isArray(d.emergencyLogs) ? d.emergencyLogs.filter(function (x) { return x && x.id; }).map(function (x) {
     return { id: String(x.id), date: String(x.date || todayISO()), bank: String(x.bank || '비상금 통장'), kind: (x.kind === 'out' ? 'out' : 'in'), amount: Math.max(0, num(x.amount)), memo: String(x.memo || ''), txnId: String(x.txnId || '') };
@@ -840,7 +844,13 @@ function calcAssetsSummary() {
     emg = num(ast.emergency);
   }
 
-  var mil = num(ast.military);
+  var milArr = DB.militaryAccounts || [];
+  var mil = 0;
+  if (milArr.length) {
+    milArr.forEach(function (x) { if (x.status === 'active') mil += num(x.balance); });
+  } else {
+    mil = num(ast.military);
+  }
   return {
     savings: sav,
     fund: fund,

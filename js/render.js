@@ -412,6 +412,7 @@ function viewCouple() {
     { k: 'savings', lb: '🏦 적금' },
     { k: 'fund', lb: '📈 펀드' },
     { k: 'pension', lb: '🪴 연저펀' },
+    { k: 'military', lb: '🎖️ 군인공제회' },
     { k: 'emergency', lb: '🛟 비상금' }
   ];
   var statusLabel = { active: '유지중', matured: '만기해지', canceled: '중도해지' };
@@ -504,6 +505,27 @@ function viewCouple() {
             (buy > 0 ? (qty > 0 ? ' · ' : '') + '평가손익 ' + (diff >= 0 ? '+' : '') + comma(diff) + '원' : '') +
           '</div>' : '') +
           (st === 'active' ? '<div style="margin-top:8px;text-align:right"><button class="copybtn" data-act="asset-deposit" data-kind="pension" data-id="' + esc(x.id) + '">+ 매수/납입(저축 연동)</button></div>' : '') +
+        '</div>';
+      });
+    }
+  } else if (at === 'military') {
+    var mArr = DB.militaryAccounts || [];
+    if (!mArr.length) {
+      html += '<div class="mnote" style="padding:10px 0;text-align:center">등록된 군인공제회 계좌가 없어요.</div>';
+    } else {
+      mArr.forEach(function (x) {
+        var st = x.status || 'active';
+        html += '<div class="cc" style="margin-bottom:8px">' +
+          '<div class="cch" data-act="asset-edit" data-kind="military" data-id="' + esc(x.id) + '" style="cursor:pointer">' +
+            '<b>' + esc(x.name || '군인공제회 퇴직급여') + '</b>' +
+            '<span class="cd" style="' + (statusStyle[st] || '') + ';padding:2px 7px;border-radius:99px;font-weight:700">' + (statusLabel[st] || '유지중') + '</span>' +
+          '</div>' +
+          '<div class="cmeta" data-act="asset-edit" data-kind="military" data-id="' + esc(x.id) + '" style="cursor:pointer">' +
+            '<span>잔액 <b>' + comma(num(x.balance)) + '원</b></span>' +
+            (x.rate ? '<span>연 <b>' + x.rate + '%</b></span>' : '') +
+            (x.memo ? '<span>' + esc(x.memo) + '</span>' : '') +
+          '</div>' +
+          (st === 'active' ? '<div style="margin-top:8px;text-align:right"><button class="copybtn" data-act="asset-deposit" data-kind="military" data-id="' + esc(x.id) + '">+ 납입 추가(저축 연동)</button></div>' : '') +
         '</div>';
       });
     }

@@ -480,20 +480,24 @@ function openAssetItemModal(kind, id) {
     return;
   }
 
-  var arr = kind === 'savings' ? (DB.savingAccounts || []) : (kind === 'fund' ? (DB.fundAccounts || []) : (DB.pensionAccounts || []));
+  var arr = kind === 'savings' ? (DB.savingAccounts || []) : (kind === 'fund' ? (DB.fundAccounts || []) : (kind === 'military' ? (DB.militaryAccounts || []) : (DB.pensionAccounts || [])));
   var item = id ? arr.find(function (x) { return x.id === id; }) : null;
   var curSt = (item && item.status) || 'active';
-  var title = kind === 'savings' ? '🏦 적금' : (kind === 'fund' ? '📈 펀드' : '🪴 연저펀');
+  var title = kind === 'savings' ? '🏦 적금' : (kind === 'fund' ? '📈 펀드' : (kind === 'military' ? '🎖️ 군인공제회' : '🪴 연저펀'));
   h += '<div class="sheethead"><h2>' + title + (item ? ' 수정' : ' 추가') + '</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div><div class="sheetbody">';
   h += '<label class="field"><span>상품/계좌명</span><input id="ae-name" value="' + esc((item && item.name) || '') + '" placeholder="예: NH진짜사나이 군간부적금"></label>';
   h += '<label class="field"><span>상태</span><select id="ae-status">' + statusOpts.map(function (o) {
     return '<option value="' + o[0] + '"' + (curSt === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
   }).join('') + '</select></label>';
-  if (kind === 'savings') {
-    h += '<div class="io2"><label class="field" style="flex:1"><span>납입액 (원)</span><input id="ae-bal" inputmode="numeric" value="' + (item ? comma(item.balance) : '') + '"></label>' +
-      '<label class="field" style="flex:0 0 34%"><span>이율 (%)</span><input id="ae-rate" inputmode="decimal" value="' + (item && item.rate ? item.rate : '') + '" placeholder="6.1"></label></div>';
-    h += '<div class="io2"><label class="field" style="flex:1"><span>가입일</span><input id="ae-start" type="date" value="' + esc((item && item.start) || '') + '"></label>' +
-      '<label class="field" style="flex:1"><span>만기일</span><input id="ae-end" type="date" value="' + esc((item && item.end) || '') + '"></label></div>';
+  if (kind === 'savings' || kind === 'military') {
+    h += '<div class="io2"><label class="field" style="flex:1"><span>' + (kind === 'military' ? '현재 잔액 (원)' : '납입액 (원)') + '</span><input id="ae-bal" inputmode="numeric" value="' + (item ? comma(item.balance) : '') + '"></label>' +
+      '<label class="field" style="flex:0 0 34%"><span>이율 (%)</span><input id="ae-rate" inputmode="decimal" value="' + (item && item.rate ? item.rate : '') + '" placeholder="' + (kind === 'military' ? '4.9' : '6.1') + '"></label></div>';
+    if (kind === 'savings') {
+      h += '<div class="io2"><label class="field" style="flex:1"><span>가입일</span><input id="ae-start" type="date" value="' + esc((item && item.start) || '') + '"></label>' +
+        '<label class="field" style="flex:1"><span>만기일</span><input id="ae-end" type="date" value="' + esc((item && item.end) || '') + '"></label></div>';
+    } else {
+      h += '<label class="field"><span>메모</span><input id="ae-memo" value="' + esc((item && item.memo) || '') + '" placeholder="예: 연복리 · 2027.01부터 6.0% 인상 예정"></label>';
+    }
   } else if (kind === 'fund') {
     h += '<div class="io2"><label class="field" style="flex:1"><span>납입원금 (원)</span><input id="ae-pri" inputmode="numeric" value="' + (item ? comma(item.principal) : '') + '"></label>' +
       '<label class="field" style="flex:1"><span>평가금액 (원)</span><input id="ae-val" inputmode="numeric" value="' + (item ? comma(item.value) : '') + '"></label></div>';
@@ -552,6 +556,18 @@ function saveAssetItemModal() {
     };
     if (id) { var i1 = DB.savingAccounts.findIndex(function (x) { return x.id === id; }); if (i1 >= 0) DB.savingAccounts[i1] = obj; }
     else DB.savingAccounts.push(obj);
+  } else if (kind === 'military') {
+    DB.militaryAccounts = DB.militaryAccounts || [];
+    var mobj = {
+      id: id || 'mil_' + uid(), name: nm, status: st,
+      balance: num((document.getElementById('ae-bal') || {}).value),
+      rate: num((document.getElementById('ae-rate') || {}).value),
+      memo: ((document.getElementById('ae-memo') || {}).value || '').trim()
+    };
+    if (id) { var im = DB.militaryAccounts.findIndex(function (x) { return x.id === id; }); if (im >= 0) DB.militaryAccounts[im] = mobj; }
+    else DB.militaryAccounts.push(mobj);
+    DB.assets = DB.assets || {};
+    DB.assets.military = mobj.balance;
   } else if (kind === 'fund') {
     DB.fundAccounts = DB.fundAccounts || [];
     var pri = num((document.getElementById('ae-pri') || {}).value);
@@ -581,6 +597,7 @@ function deleteAssetItemModal() {
   if (kind === 'savings') DB.savingAccounts = (DB.savingAccounts || []).filter(function (x) { return x.id !== id; });
   else if (kind === 'fund') DB.fundAccounts = (DB.fundAccounts || []).filter(function (x) { return x.id !== id; });
   else if (kind === 'pension') DB.pensionAccounts = (DB.pensionAccounts || []).filter(function (x) { return x.id !== id; });
+  else if (kind === 'military') DB.militaryAccounts = (DB.militaryAccounts || []).filter(function (x) { return x.id !== id; });
   else if (kind === 'emergency') DB.emergencyLogs = (DB.emergencyLogs || []).filter(function (x) { return x.id !== id; });
   commit(true); closeSheet(); showToast('삭제했어요');
 }
@@ -602,8 +619,8 @@ function saveAssetDepositModal() {
   var amt = num((document.getElementById('ad-amt') || {}).value);
   var memo = ((document.getElementById('ad-memo') || {}).value || '').trim();
   if (!(amt > 0)) { showToast('금액을 입력해 주세요'); return; }
-  var cat = depEd.kind === 'savings' ? '적금' : (depEd.kind === 'fund' ? '펀드' : '연저펀');
-  var arr = depEd.kind === 'savings' ? (DB.savingAccounts || []) : (depEd.kind === 'fund' ? (DB.fundAccounts || []) : (DB.pensionAccounts || []));
+  var cat = depEd.kind === 'savings' ? '적금' : (depEd.kind === 'fund' ? '펀드' : (depEd.kind === 'military' ? '군인공제회' : '연저펀'));
+  var arr = depEd.kind === 'savings' ? (DB.savingAccounts || []) : (depEd.kind === 'fund' ? (DB.fundAccounts || []) : (depEd.kind === 'military' ? (DB.militaryAccounts || []) : (DB.pensionAccounts || [])));
   var item = arr.find(function (x) { return x.id === depEd.id; });
   if (item) {
     if (depEd.kind === 'fund') { item.principal = num(item.principal) + amt; item.value = num(item.value) + amt; }
