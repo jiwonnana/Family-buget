@@ -519,10 +519,10 @@ function viewPerson(p) {
       html += '<div class="cc" data-act="edit" data-id="' + esc(x.t.id) + '" style="cursor:pointer">' +
         '<div class="cch"><b>' + esc(title) + '</b><span class="cd">' + esc(x.t.method) + ' · ' + x.t.inst + '개월</span></div>' +
         '<div class="mg">' +
-          '<div class="mgr"><span class="mgl">남은 잔액</span>' +
-            '<span class="mgv"><b>' + comma(x.remAmt) + '</b> / ' + comma(x.t.amount) + '</span>' +
-            '<em class="mgp" style="color:#5C8A55">' + pct(paidRatio) + ' 납부</em></div>' +
-          '<div class="mgb"><i style="width:' + clamp(paidRatio, 0, 100) + '%;background:linear-gradient(90deg,#A9CAA0,#5C8A55)"></i></div>' +
+          '<div class="mgl"><span class="k">남은 잔액</span>' +
+            '<b>' + comma(x.remAmt) + '</b><i>/ ' + comma(x.t.amount) + '</i>' +
+            '<em style="color:#5C8A55">' + pct(paidRatio) + ' 납부</em></div>' +
+          '<div class="mtrack"><div class="mfill" style="width:' + clamp(paidRatio, 0, 100) + '%;background:linear-gradient(90deg,#A9CAA0,#5C8A55)"></div></div>' +
         '</div>' +
         '<div class="mnote">마지막 할부 결제일 <b>' + esc(lastDot) + '</b> · 남은 ' + x.remCnt + '회 (월 ' + comma(x.monthly) + '원)</div>' +
       '</div>';
