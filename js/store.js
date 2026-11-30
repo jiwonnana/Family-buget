@@ -430,6 +430,21 @@ function cardUsage(cardName, list) {
   return s;
 }
 function cardUsageAll(cardName) { return cardUsage(cardName, DB.txns); }
+/* 아직 결제일이 지나지 않은 미결제 카드 사용액 (결제일 다음 날부터 자동 차감) */
+function cardUsageUnpaid(cardName) {
+  var c = CARD_BY_NAME[cardName];
+  var cfg = c ? cardCfg(c.id) : null;
+  if (!cfg) return cardUsageAll(cardName);
+  var today = todayISO();
+  var s = 0;
+  for (var i = 0; i < DB.txns.length; i++) {
+    var t = DB.txns[i];
+    if (t.type !== 'expense' || t.method !== cardName) continue;
+    var cyc = cycleRange(cfg, t.date);
+    if (!cyc.pay || cyc.pay >= today) s += t.amount;
+  }
+  return s;
+}
 function cardUsageMonth(cardName, ym) {
   var s = 0;
   var arr = monthTxns(ym);

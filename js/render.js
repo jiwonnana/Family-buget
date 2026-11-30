@@ -391,7 +391,7 @@ function viewPerson(p) {
   ccs.forEach(function (c) {
     var cfg = cardCfg(c.id) || defaultCardCfg(c);
     var totalLimit = num(cfg.totalLimit), monthLimit = num(cfg.monthLimit);
-    var usedAll = num(cfg.priorUsed) + cardUsageAll(c.name);
+    var usedAll = num(cfg.priorUsed) + cardUsageUnpaid(c.name);
     var refDate = (ym === curYm) ? todayISO() : isoOnDay(ym, clamp(num(cfg.startDay) || 1, 1, 28));
     var cyc = cardUsageCycle(c.name, refDate);
     billingTotal += cyc.used;
