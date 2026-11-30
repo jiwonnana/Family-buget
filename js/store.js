@@ -94,7 +94,8 @@ function defaultSettings() {
   }
   return {
     budget: { total: 3000000, fallback: 0, cats: budgetDefaults() },
-    cards: cards
+    cards: cards,
+    actualPaid: {}
   };
 }
 function defaultDoc() {
@@ -214,6 +215,9 @@ function ensureDoc(d) {
   var out = base;
   out.settings = out.settings || defaultSettings();
   if (d.settings && typeof d.settings === 'object') {
+    if (d.settings.actualPaid && typeof d.settings.actualPaid === 'object') {
+      out.settings.actualPaid = JSON.parse(JSON.stringify(d.settings.actualPaid));
+    }
     var b = d.settings.budget || {};
     out.settings.budget.total = num(b.total) || 0;
     out.settings.budget.fallback = num(b.fallback) || 0;
