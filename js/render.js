@@ -382,16 +382,19 @@ function viewPerson(p) {
 
   var html = '';
 
-  /* 신용카드 게이지 (① 총 이용한도 ② 이번 결제주기) */
-  html += '<section class="cardbox">' +
-    '<div class="cbhead"><span class="nm">💳 ' + name + ' 신용카드</span><span class="tag">' + ccs.length + '장</span>' +
-      '<button data-act="settings">한도 설정</button></div>';
+  /* 다음 달 총 결제예정액 (보유 신용카드 이번 결제주기 합계) */
+  var nextMon = (Number(todayISO().slice(5, 7)) % 12) + 1;
+  var billingTotal = 0;
+  var billingDetails = [];
+  var ccHtml = '';
   ccs.forEach(function (c) {
     var cfg = cardCfg(c.id) || defaultCardCfg(c);
     var totalLimit = num(cfg.totalLimit), monthLimit = num(cfg.monthLimit);
     var usedAll = num(cfg.priorUsed) + cardUsageAll(c.name);
     var cyc = cardUsageCycle(c.name);
-    html += '<div class="cc">' +
+    billingTotal += cyc.used;
+    billingDetails.push({ short: c.name.replace(name + ' ', ''), amt: cyc.used });
+    ccHtml += '<div class="cc">' +
       '<div class="cch"><b>' + esc(c.name) + '</b><span class="cd">결제일 ' + (cfg.statementDay || '-') + '일</span></div>' +
       miniGauge('① 총 이용한도', usedAll, totalLimit) +
       miniGauge('② 이번 결제주기', cyc.used, monthLimit) +
@@ -399,6 +402,19 @@ function viewPerson(p) {
         (num(cfg.priorUsed) ? ' · 기존 누적 ' + comma(cfg.priorUsed) + '원 포함' : '') + '</div>' +
     '</div>';
   });
+
+  html += '<section class="cardbox" style="margin-bottom:10px">' +
+    '<div class="cbhead"><span class="nm">🧾 ' + nextMon + '월 총 결제예정액</span>' +
+      '<b style="font-size:18px;color:var(--ink,#2d241e);letter-spacing:-.02em">' + comma(billingTotal) + '원</b></div>' +
+    '<div class="ckrow" style="margin-top:6px;padding-top:8px">' + billingDetails.map(function (b) {
+      return '<span class="ckchip' + (b.amt ? '' : ' zero') + '">' + esc(b.short) + ' <b>' + comma(b.amt) + '원</b></span>';
+    }).join('') + '</div>' +
+  '</section>';
+
+  /* 신용카드 게이지 (① 총 이용한도 ② 이번 결제주기) */
+  html += '<section class="cardbox">' +
+    '<div class="cbhead"><span class="nm">💳 ' + name + ' 신용카드</span><span class="tag">' + ccs.length + '장</span>' +
+      '<button data-act="settings">한도 설정</button></div>' + ccHtml;
   if (checks.length) {
     html += '<div class="ckrow"><span class="cklab">체크카드 이번 달</span>' + checks.map(function (c) {
       var v = cardUsageMonth(c.name, ym);
