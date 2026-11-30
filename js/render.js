@@ -64,6 +64,68 @@ function txRow(t, opts) {
   '</button>';
 }
 
+function totalAssetTrendChart(rows, range, curTotal) {
+  var list = (rows || []).slice();
+  var today = todayISO();
+  if (!list.length || list[list.length - 1].d !== today) {
+    list.push({ d: today, total: num(curTotal) });
+  }
+  var ptsRaw = [];
+  if (range === 'week') {
+    var byW = {};
+    list.forEach(function (x) {
+      var dt = new Date(x.d + 'T00:00:00');
+      var day = dt.getDay() || 7;
+      var mon = new Date(dt); mon.setDate(dt.getDate() - (day - 1));
+      var wk = mon.toISOString().slice(0, 10);
+      byW[wk] = { lb: (mon.getMonth() + 1) + '.' + pad2(mon.getDate()), d: x.d, v: num(x.total) };
+    });
+    ptsRaw = Object.keys(byW).sort().slice(-16).map(function (k) { return byW[k]; });
+  } else if (range === 'quarter') {
+    var byQ = {};
+    list.forEach(function (x) {
+      var y = x.d.slice(0, 4), q = Math.floor((Number(x.d.slice(5, 7)) - 1) / 3) + 1;
+      var qk = y + '-Q' + q;
+      byQ[qk] = { lb: y.slice(2) + ' Q' + q, d: x.d, v: num(x.total) };
+    });
+    ptsRaw = Object.keys(byQ).sort().slice(-12).map(function (k) { return byQ[k]; });
+  } else {
+    ptsRaw = list.slice(-30).map(function (x) { return { lb: x.d.slice(5).replace('-', '.'), d: x.d, v: num(x.total) }; });
+  }
+
+  var vals = ptsRaw.map(function (x) { return x.v; });
+  var minV = Math.min.apply(null, vals), maxV = Math.max.apply(null, vals);
+  var span = Math.max(1, maxV - minV);
+  var W = 300, H = 76, padX = 14, padY = 12;
+  var pts = ptsRaw.map(function (x, idx) {
+    var px = ptsRaw.length === 1 ? W / 2 : padX + (idx / (ptsRaw.length - 1)) * (W - padX * 2);
+    var py = ptsRaw.length === 1 ? H / 2 : padY + (1 - (x.v - minV) / span) * (H - padY * 2);
+    return { x: Number(px.toFixed(1)), y: Number(py.toFixed(1)), lb: x.lb, v: x.v };
+  });
+  var poly = pts.map(function (p) { return p.x + ',' + p.y; }).join(' ');
+  var area = pts.length > 1 ? ('M' + pts[0].x + ',' + H + ' ' + pts.map(function (p) { return 'L' + p.x + ',' + p.y; }).join(' ') + ' L' + pts[pts.length - 1].x + ',' + H + ' Z') : '';
+  var first = pts[0], last = pts[pts.length - 1];
+  var rTabs = [{ k: 'day', lb: '일별' }, { k: 'week', lb: '주별' }, { k: 'quarter', lb: '분기별' }];
+
+  return '<section class="cardbox" style="margin-bottom:12px">' +
+    '<div class="cbhead"><span class="nm">📈 모은 금액 추이</span>' +
+      '<div class="seg" style="margin:0">' + rTabs.map(function (t) {
+        return '<button data-act="asset-range" data-v="' + t.k + '" class="' + (range === t.k ? 'on' : '') + '">' + t.lb + '</button>';
+      }).join('') + '</div></div>' +
+    '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:86px;display:block;overflow:visible">' +
+      '<line x1="0" y1="' + (H / 2) + '" x2="' + W + '" y2="' + (H / 2) + '" stroke="#EFE6DC" stroke-dasharray="3 3"/>' +
+      (area ? '<path d="' + area + '" fill="#5C8A5518"/>' : '') +
+      (pts.length > 1 ? '<polyline fill="none" stroke="#5C8A55" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="' + poly + '"/>' : '') +
+      pts.map(function (p) { return '<circle cx="' + p.x + '" cy="' + p.y + '" r="3" fill="#fff" stroke="#5C8A55" stroke-width="2"/>'; }).join('') +
+    '</svg>' +
+    '<div class="mnote" style="display:flex;justify-content:space-between;margin-top:2px">' +
+      '<span>' + esc(first.lb) + '</span>' +
+      '<span>최저 ' + shortWon(minV) + ' · 최고 ' + shortWon(maxV) + '</span>' +
+      '<span>최근 ' + comma(last.v) + '원</span>' +
+    '</div>' +
+  '</section>';
+}
+
 function assetLineChart(rows, title, stroke) {
   if (!rows || !rows.length) {
     return '<div class="cc" style="margin-bottom:10px;background:#FFFBF6"><div class="cch"><b>📉 ' + esc(title) + '</b><span class="cd">평일 16:00 자동 기록</span></div>' +
