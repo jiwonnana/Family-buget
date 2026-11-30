@@ -350,7 +350,10 @@ function viewCouple() {
   });
   html += '<div class="mnote" style="margin-top:6px">유지 중인 적금·펀드·연저펀·비상금과 메인 저축이 자동 연동돼요.</div></section>';
 
-  /* 자산 상세 관리 서브탭 (적금 / 펀드 / 연저펀 / 비상금) */
+  /* 모은 금액 추이 그래프 (일별 / 주별 / 분기별) */
+  html += totalAssetTrendChart(DB.assetHistory || [], UI.assetRange || 'day', aTotal);
+
+  /* 자산 상세 관리 서브탭 (적금 / 펀드 / 연저펀 / 군인공제회 / 비상금) */
   var at = UI.assetTab || 'savings';
   var aTabs = [
     { k: 'savings', lb: '🏦 적금' },

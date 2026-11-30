@@ -279,6 +279,7 @@ function mergeDocs(local, remote) {
   out.emergencyLogs = JSON.parse(JSON.stringify((newest.emergencyLogs && newest.emergencyLogs.length ? newest.emergencyLogs : (r.emergencyLogs && r.emergencyLogs.length ? r.emergencyLogs : l.emergencyLogs)) || []));
   out.fundHistory = JSON.parse(JSON.stringify((newest.fundHistory && newest.fundHistory.length ? newest.fundHistory : (r.fundHistory && r.fundHistory.length ? r.fundHistory : l.fundHistory)) || []));
   out.pensionHistory = JSON.parse(JSON.stringify((newest.pensionHistory && newest.pensionHistory.length ? newest.pensionHistory : (r.pensionHistory && r.pensionHistory.length ? r.pensionHistory : l.pensionHistory)) || []));
+  out.assetHistory = JSON.parse(JSON.stringify((newest.assetHistory && newest.assetHistory.length ? newest.assetHistory : (r.assetHistory && r.assetHistory.length ? r.assetHistory : l.assetHistory)) || []));
   out.txns = Object.keys(map).map(function (k) { return map[k]; }).filter(function (t) { return !del[t.id]; });
   out.deleted = Object.keys(del).filter(function (id) { return del[id] > cutoff; })
     .map(function (id) { return { id: id, at: del[id] }; }).slice(-300);

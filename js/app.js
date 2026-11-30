@@ -74,7 +74,17 @@ function applyRemoteDoc(data, at, opts) {
   if (!opts || !opts.silent) toast('다른 기기에서 바뀐 내용을 불러왔어요');
   return true;
 }
+function recordAssetSnapshot() {
+  var as = calcAssetsSummary();
+  var today = todayISO();
+  DB.assetHistory = DB.assetHistory || [];
+  var idx = DB.assetHistory.findIndex(function (x) { return x.d === today; });
+  if (idx >= 0) DB.assetHistory[idx].total = as.total;
+  else DB.assetHistory.push({ d: today, total: as.total });
+  if (DB.assetHistory.length > 365) DB.assetHistory = DB.assetHistory.slice(-365);
+}
 function commit(msg) {
+  recordAssetSnapshot();
   touch();
   render();
   if (typeof queuePush === 'function') queuePush();
@@ -966,6 +976,7 @@ document.addEventListener('click', function (e) {
   if (act === 'edit-military') { openMilitaryModal(); return; }
   if (act === 'save-military') { saveMilitaryModal(); return; }
   if (act === 'asset-tab') { UI.assetTab = el.getAttribute('data-v') || 'savings'; render(); return; }
+  if (act === 'asset-range') { UI.assetRange = el.getAttribute('data-v') || 'day'; render(); return; }
   if (act === 'main-view') { UI.mainView = el.getAttribute('data-v') || 'expense'; render(); return; }
   if (act === 'asset-add') { openAssetItemModal(el.getAttribute('data-kind'), null); return; }
   if (act === 'asset-edit') { openAssetItemModal(el.getAttribute('data-kind'), el.getAttribute('data-id')); return; }

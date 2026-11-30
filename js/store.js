@@ -114,6 +114,7 @@ function defaultDoc() {
     emergencyLogs: [],
     fundHistory: [],
     pensionHistory: [],
+    assetHistory: [],
     deleted: [],
     updatedAt: null
   };
@@ -317,6 +318,9 @@ function ensureDoc(d) {
   }
   out.fundHistory = cleanHist(d.fundHistory);
   out.pensionHistory = cleanHist(d.pensionHistory);
+  out.assetHistory = Array.isArray(d.assetHistory) ? d.assetHistory.filter(function (x) { return x && /^\d{4}-\d{2}-\d{2}$/.test(String(x.d || '')); }).map(function (x) {
+    return { d: String(x.d), total: num(x.total) };
+  }).sort(function (a, b) { return a.d < b.d ? -1 : 1; }).slice(-365) : [];
   out.deleted = Array.isArray(d.deleted) ? d.deleted.filter(function (x) { return x && x.id; }).slice(-400) : [];
   out.updatedAt = d.updatedAt || null;
   return out;
