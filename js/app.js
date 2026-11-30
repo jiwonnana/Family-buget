@@ -166,13 +166,13 @@ function renderEditor() {
   var type = ed.type;
   var isExp = type === 'expense';
   var personal = isExp && ed.scope === 'personal';
-  var title = ed.id ? '내역 수정' : (isExp ? '지출 입력' : (type === 'income' ? '입금 입력' : '저축 입력'));
+  var title = ed.id ? '내역 수정' : (isExp ? '지출 입력' : (type === 'income' ? '수입 입력' : '저축 입력'));
   var h = '';
   h += '<div class="sheethead"><h2>' + title + '</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>';
   h += '<div class="sheetbody">';
   h += '<div class="seg big">' +
     '<button data-act="ed-type" data-v="expense" class="' + (isExp ? 'on' : '') + '">지출</button>' +
-    '<button data-act="ed-type" data-v="income" class="' + (type === 'income' ? 'on' : '') + '">입금</button>' +
+    '<button data-act="ed-type" data-v="income" class="' + (type === 'income' ? 'on' : '') + '">수입</button>' +
     '<button data-act="ed-type" data-v="saving" class="' + (type === 'saving' ? 'on' : '') + '">저축</button>' +
   '</div>';
 

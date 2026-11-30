@@ -143,7 +143,7 @@ function viewMain() {
     baseName = '설정 월 예산';
   } else if (UI.gauge === 'income') {
     base = inc;
-    baseName = '이번 달 입금';
+    baseName = '이번 달 수입';
   } else {
     base = prevInc;
     baseName = ymLabel(prevYM) + ' 전체 수입';
@@ -165,7 +165,7 @@ function viewMain() {
     '<div class="seg">' +
       '<button data-act="gauge" data-v="prev" class="' + (UI.gauge === 'prev' ? 'on' : '') + '">전달 수입</button>' +
       '<button data-act="gauge" data-v="budget" class="' + (UI.gauge === 'budget' ? 'on' : '') + '">월 예산</button>' +
-      '<button data-act="gauge" data-v="income" class="' + (UI.gauge === 'income' ? 'on' : '') + '">이번 달 입금</button>' +
+      '<button data-act="gauge" data-v="income" class="' + (UI.gauge === 'income' ? 'on' : '') + '">이번 달 수입</button>' +
     '</div></div>';
   html += '<div class="baseline"><span class="k">' + (UI.gauge === 'prev' ? '📅 ' : '') + esc(baseName) + '</span>' +
     '<b>' + comma(base) + '원</b>' +
@@ -193,17 +193,17 @@ function viewMain() {
 
   html += '<div class="free"><div class="freetop">여유자금 <b class="' + (free < 0 ? 'neg' : '') + '">' + comma(free) + '원</b></div>' +
     '<div class="freerow">' +
-      '<div class="fitem inc">입금<b>' + comma(inc) + '</b></div>' +
+      '<div class="fitem inc">수입<b>' + comma(inc) + '</b></div>' +
       '<div class="fitem exp">− 지출<b>' + comma(exp) + '</b></div>' +
       '<div class="fitem sav">− 저축<b>' + comma(sav) + '</b></div>' +
     '</div>';
-  html += '<div class="hint" style="margin:6px 0 0">입금 − 지출 − 저축 = 여유자금 (부부 공동 기준)</div>';
+  html += '<div class="hint" style="margin:6px 0 0">수입 − 지출 − 저축 = 여유자금 (부부 공동 기준)</div>';
   html += '</div></section>';
 
   /* 간편 입력 */
   html += '<div class="quickrow">' +
     '<button class="quickadd" data-act="quick-add">➕ 지출 입력 <small>3초면 끝</small></button>' +
-    '<button class="quickghost" data-act="quick-income">입금·저축</button>' +
+    '<button class="quickghost" data-act="quick-income">수입·저축</button>' +
   '</div>';
 
   /* 검색 결과 */
@@ -269,11 +269,11 @@ function viewMain() {
   });
   html += '</section>';
 
-  /* 입금 · 저축 요약 */
+  /* 수입 · 저축 요약 */
   var incMap = sumByTypeCat(sh, 'income');
   var savMap = sumByTypeCat(sh, 'saving');
   html += '<section class="sec"><div class="sumgrid">';
-  html += '<div class="sumcard"><h3>💰 이번 달 입금<span class="tot">' + comma(inc) + '원</span></h3>';
+  html += '<div class="sumcard"><h3>💰 이번 달 수입<span class="tot">' + comma(inc) + '원</span></h3>';
   INC_CATS.forEach(function (c) {
     html += '<div class="srow' + (incMap[c] ? '' : ' zero') + '"><span class="dotc" style="background:' + INC_COLOR[0] + '"></span>' +
       esc(c) + '<b>' + comma(incMap[c]) + '원</b></div>';
@@ -344,7 +344,7 @@ function viewCouple() {
   html += '</section>';
 
   html += '<button class="widebtn" data-act="load-fixed">🔁 고정비 ‘지난달 불러오기’</button>';
-  html += '<div class="pillrow"><span class="pill">공동 입금 <b>' + comma(inc) + '</b></span>' +
+  html += '<div class="pillrow"><span class="pill">공동 수입 <b>' + comma(inc) + '</b></span>' +
     '<span class="pill">공동 지출 <b>' + comma(exp) + '</b></span>' +
     '<span class="pill">공동 저축 <b>' + comma(sav) + '</b></span></div>';
 
@@ -409,7 +409,7 @@ function viewPerson(p) {
 
   html += '<div class="pillrow"><span class="pill">이번 달 지출 <b>' + comma(expP) + '</b></span>' +
     '<span class="pill">공동 포함 <b>' + comma(sharedP) + '</b></span>' +
-    '<span class="pill">입금 <b>' + comma(incP) + '</b></span>' +
+    '<span class="pill">수입 <b>' + comma(incP) + '</b></span>' +
     '<span class="pill">저축 <b>' + comma(savP) + '</b></span></div>';
 
   /* 개인지출 소분류 게이지 */
@@ -456,7 +456,7 @@ function viewPerson(p) {
 }
 
 function filterChips(list) {
-  var label = { all: '전체', expense: '지출', income: '입금', saving: '저축', shared: '공동', personal: '개인' };
+  var label = { all: '전체', expense: '지출', income: '수입', saving: '저축', shared: '공동', personal: '개인' };
   return '<div class="filters">' + list.map(function (k) {
     return '<button class="fchip' + (UI.filter === k ? ' on' : '') + '" data-act="filter" data-v="' + k + '">' + label[k] + '</button>';
   }).join('') + '</div>';

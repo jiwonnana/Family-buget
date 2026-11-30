@@ -76,7 +76,7 @@ var SAV_COLOR = ['#C5D9EE', '#4A6E9B'];
 
 var PEOPLE = { jehun: '제훈', jiwon: '지원' };
 var PERSON_COLOR = { '제훈': '#4A6E9B', '지원': '#B65A72' };
-var TYPE_TXT = { expense: '지출', income: '입금', saving: '저축' };
+var TYPE_TXT = { expense: '지출', income: '수입', saving: '저축' };
 
 function budgetDefaults() {
   return { '식비': 700000, '생활비': 500000, '교통비': 200000, '육아': 500000, '기타': 300000, '고정비': 800000 };
