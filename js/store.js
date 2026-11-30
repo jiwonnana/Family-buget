@@ -183,6 +183,21 @@ function cycleRange(card, refISO) {
   function fmt(dt) { return dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate()); }
   return { start: fmt(start), end: fmt(end), pay: fmt(pay) };
 }
+/* 특정 결제월(ym, 예: '2026-12')에 결제되는 이용기간 반환 */
+function cycleForPayMonth(card, ym) {
+  var s = clamp(num(card && card.startDay) || 1, 1, 28);
+  var payDay = clamp(num(card && card.statementDay) || 14, 1, 28);
+  var prevYm = shiftYM(ym, -1);
+  var start, end;
+  if (s === 1) {
+    start = prevYm + '-01';
+    end = prevYm + '-' + pad2(daysInMonth(prevYm));
+  } else {
+    start = prevYm + '-' + pad2(s);
+    end = ym + '-' + pad2(s - 1);
+  }
+  return { start: start, end: end, pay: ym + '-' + pad2(payDay) };
+}
 function inRange(iso, a, b) { return iso >= a && iso <= b; }
 
 /* ---------------- 데이터 상태 ---------------- */
@@ -503,6 +518,22 @@ function cardUsageCycle(cardName, refISO) {
   var cfg = c ? cardCfg(c.id) : null;
   if (!cfg) return { used: 0, range: null };
   var r = cycleRange(cfg, refISO);
+  var s = 0;
+  for (var i = 0; i < DB.txns.length; i++) {
+    var t = DB.txns[i];
+    if (t.type !== 'expense' || t.method !== cardName) continue;
+    var parts = instParts(t);
+    for (var k = 0; k < parts.length; k++) {
+      if (inRange(parts[k].date, r.start, r.end)) s += parts[k].amount;
+    }
+  }
+  return { used: s, range: r };
+}
+function cardUsageByPayMonth(cardName, ym) {
+  var c = CARD_BY_NAME[cardName];
+  var cfg = c ? cardCfg(c.id) : null;
+  if (!cfg) return { used: 0, range: null };
+  var r = cycleForPayMonth(cfg, ym);
   var s = 0;
   for (var i = 0; i < DB.txns.length; i++) {
     var t = DB.txns[i];

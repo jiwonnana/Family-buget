@@ -383,9 +383,8 @@ function viewPerson(p) {
 
   var html = '';
 
-  /* 다음 달 총 결제예정액 (보유 신용카드 해당 월 결제주기 합계) */
-  var curYm = todayISO().slice(0, 7);
-  var nextMon = (Number(ym.slice(5, 7)) % 12) + 1;
+  /* 해당 월(ym) 총 결제예정액 (그 달 결제일에 청구되는 카드 이용분 합계) */
+  var payMon = Number(ym.slice(5, 7));
   var billingTotal = 0;
   var billingDetails = [];
   var ccHtml = '';
@@ -393,21 +392,20 @@ function viewPerson(p) {
     var cfg = cardCfg(c.id) || defaultCardCfg(c);
     var totalLimit = num(cfg.totalLimit), monthLimit = num(cfg.monthLimit);
     var usedAll = num(cfg.priorUsed) + cardUsageUnpaid(c.name);
-    var refDate = (ym === curYm) ? todayISO() : isoOnDay(ym, clamp(num(cfg.startDay) || 1, 1, 28));
-    var cyc = cardUsageCycle(c.name, refDate);
+    var cyc = cardUsageByPayMonth(c.name, ym);
     billingTotal += cyc.used;
     billingDetails.push({ short: c.name.replace(name + ' ', ''), amt: cyc.used });
     ccHtml += '<div class="cc">' +
       '<div class="cch"><b>' + esc(c.name) + '</b><span class="cd">결제일 ' + (cfg.statementDay || '-') + '일</span></div>' +
       miniGauge('① 총 이용한도', usedAll, totalLimit) +
-      miniGauge('② 이번 결제주기', cyc.used, monthLimit) +
+      miniGauge('② ' + payMon + '월 결제주기', cyc.used, monthLimit) +
       '<div class="mnote">' + (cyc.range ? md(cyc.range.start) + ' ~ ' + md(cyc.range.end) + ' 이용분 · 결제일 ' + md(cyc.range.pay || cyc.range.end) : '결제일·이용기간을 설정해 주세요') +
         (num(cfg.priorUsed) ? ' · 기존 누적 ' + comma(cfg.priorUsed) + '원 포함' : '') + '</div>' +
     '</div>';
   });
 
   html += '<section class="cardbox" style="margin-bottom:10px">' +
-    '<div class="cbhead"><span class="nm">🧾 ' + nextMon + '월 총 결제예정액</span>' +
+    '<div class="cbhead"><span class="nm">🧾 ' + payMon + '월 총 결제예정액</span>' +
       '<b style="font-size:18px;color:var(--ink,#2d241e);letter-spacing:-.02em">' + comma(billingTotal) + '원</b></div>' +
     '<div class="ckrow" style="margin-top:6px;padding-top:8px">' + billingDetails.map(function (b) {
       return '<span class="ckchip' + (b.amt ? '' : ' zero') + '">' + esc(b.short) + ' <b>' + comma(b.amt) + '원</b></span>';
