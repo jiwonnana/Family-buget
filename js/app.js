@@ -307,6 +307,7 @@ function saveEditor() {
     for (var i = 0; i < DB.txns.length; i++) if (DB.txns[i].id === ed.id) { DB.txns[i] = rec; break; }
   } else {
     DB.txns.push(rec);
+    if (rec.type === 'saving') syncSavingToAsset(rec);
   }
   if (!ed.keepView && ed.date.slice(0, 7) !== UI.ym) UI.ym = ed.date.slice(0, 7);
   var wasEdit = !!ed.id;
@@ -406,6 +407,199 @@ function saveSettings() {
   DB.fund.principal = gv('st-principal');
   closeSheet();
   commit('설정을 저장했어요');
+}
+
+/* ---------------- 자산 상세 관리 & 메인 저축 연동 ---------------- */
+function syncSavingToAsset(rec) {
+  if (!rec || rec.type !== 'saving') return;
+  if (rec.cat === '적금') {
+    DB.savingAccounts = DB.savingAccounts || [];
+    var tgt = DB.savingAccounts.find(function (x) { return x.status === 'active'; });
+    if (tgt) tgt.balance = num(tgt.balance) + num(rec.amount);
+  } else if (rec.cat === '펀드') {
+    DB.fundAccounts = DB.fundAccounts || [];
+    var fTgt = DB.fundAccounts.find(function (x) { return x.status === 'active'; });
+    if (fTgt) { fTgt.principal = num(fTgt.principal) + num(rec.amount); fTgt.value = num(fTgt.value) + num(rec.amount); }
+  } else if (rec.cat === '연저펀') {
+    DB.pensionAccounts = DB.pensionAccounts || [];
+    var pTgt = DB.pensionAccounts.find(function (x) { return x.status === 'active'; });
+    if (pTgt) pTgt.balance = num(pTgt.balance) + num(rec.amount);
+  } else if (rec.cat === '비상금') {
+    DB.emergencyLogs = DB.emergencyLogs || [];
+    DB.emergencyLogs.unshift({
+      id: 'emg_' + uid(),
+      date: rec.date,
+      bank: rec.memo || '비상금 통장',
+      kind: 'in',
+      amount: num(rec.amount),
+      memo: rec.memo || '저축 입금',
+      txnId: rec.id
+    });
+  }
+}
+
+function openMilitaryModal() {
+  var a = DB.assets || {};
+  var h = '<div class="sheethead"><h2>🎖️ 군인공제회 잔액 수정</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>' +
+    '<div class="sheetbody">' +
+    '<label class="field"><span>현재 잔액 (원)</span><input id="mil-val" inputmode="numeric" value="' + comma(num(a.military)) + '"></label>' +
+    '<div class="sethelp">연복리 4.9% (2027.1월~ 연 6.0%) · 저율과세 퇴직급여</div>' +
+    '<button class="widebtn solid" data-act="save-military" style="margin-top:12px">저장</button></div>';
+  openSheet(h);
+}
+function saveMilitaryModal() {
+  DB.assets = DB.assets || {};
+  DB.assets.military = num((document.getElementById('mil-val') || {}).value);
+  commit(true);
+  closeSheet();
+  showToast('군인공제회 잔액을 저장했어요');
+}
+
+var assetEd = null;
+function openAssetItemModal(kind, id) {
+  assetEd = { kind: kind, id: id };
+  var statusOpts = [['active', '유지중'], ['matured', '만기해지'], ['canceled', '중도해지']];
+  var h = '';
+  if (kind === 'emergency') {
+    var eItem = id ? (DB.emergencyLogs || []).find(function (x) { return x.id === id; }) : null;
+    var isOut = eItem && eItem.kind === 'out';
+    h += '<div class="sheethead"><h2>🛟 비상금 ' + (eItem ? '내역 수정' : '입출금 기록') + '</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div><div class="sheetbody">';
+    h += '<div class="io2"><label class="field" style="flex:0 0 44%"><span>구분</span><select id="ae-kind"><option value="in"' + (!isOut ? ' selected' : '') + '>입금 (저축 연동)</option><option value="out"' + (isOut ? ' selected' : '') + '>출금 (사용)</option></select></label>' +
+      '<label class="field" style="flex:1"><span>날짜</span><input id="ae-date" type="date" value="' + esc((eItem && eItem.date) || todayISO()) + '"></label></div>';
+    h += '<label class="field"><span>통장명</span><input id="ae-bank" value="' + esc((eItem && eItem.bank) || '') + '" placeholder="예: 토스 파킹통장, 카뱅 세이프박스"></label>';
+    h += '<label class="field"><span>금액 (원)</span><input id="ae-amt" inputmode="numeric" value="' + (eItem ? comma(eItem.amount) : '') + '"></label>';
+    h += '<label class="field"><span>메모</span><input id="ae-memo" value="' + esc((eItem && eItem.memo) || '') + '" placeholder="어디서 들어왔는지/썼는지"></label>';
+    h += '<button class="widebtn solid" data-act="asset-save" style="margin-top:12px">저장</button>';
+    if (eItem) h += '<button class="widebtn" data-act="asset-del" style="color:#C44E44;border-color:#F3C6C3">삭제</button>';
+    h += '</div>';
+    openSheet(h);
+    return;
+  }
+
+  var arr = kind === 'savings' ? (DB.savingAccounts || []) : (kind === 'fund' ? (DB.fundAccounts || []) : (DB.pensionAccounts || []));
+  var item = id ? arr.find(function (x) { return x.id === id; }) : null;
+  var curSt = (item && item.status) || 'active';
+  var title = kind === 'savings' ? '🏦 적금' : (kind === 'fund' ? '📈 펀드' : '🪴 연저펀');
+  h += '<div class="sheethead"><h2>' + title + (item ? ' 수정' : ' 추가') + '</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div><div class="sheetbody">';
+  h += '<label class="field"><span>상품/계좌명</span><input id="ae-name" value="' + esc((item && item.name) || '') + '" placeholder="예: NH진짜사나이 군간부적금"></label>';
+  h += '<label class="field"><span>상태</span><select id="ae-status">' + statusOpts.map(function (o) {
+    return '<option value="' + o[0] + '"' + (curSt === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+  }).join('') + '</select></label>';
+  if (kind === 'savings') {
+    h += '<div class="io2"><label class="field" style="flex:1"><span>납입액 (원)</span><input id="ae-bal" inputmode="numeric" value="' + (item ? comma(item.balance) : '') + '"></label>' +
+      '<label class="field" style="flex:0 0 34%"><span>이율 (%)</span><input id="ae-rate" inputmode="decimal" value="' + (item && item.rate ? item.rate : '') + '" placeholder="6.1"></label></div>';
+    h += '<div class="io2"><label class="field" style="flex:1"><span>가입일</span><input id="ae-start" type="date" value="' + esc((item && item.start) || '') + '"></label>' +
+      '<label class="field" style="flex:1"><span>만기일</span><input id="ae-end" type="date" value="' + esc((item && item.end) || '') + '"></label></div>';
+  } else if (kind === 'fund') {
+    h += '<div class="io2"><label class="field" style="flex:1"><span>납입원금 (원)</span><input id="ae-pri" inputmode="numeric" value="' + (item ? comma(item.principal) : '') + '"></label>' +
+      '<label class="field" style="flex:1"><span>평가금액 (원)</span><input id="ae-val" inputmode="numeric" value="' + (item ? comma(item.value) : '') + '"></label></div>';
+    h += '<label class="field"><span>단순수익률 (%) · 비워두면 자동계산</span><input id="ae-rate" inputmode="decimal" value="' + (item && item.rate ? item.rate : '') + '" placeholder="-5.34"></label>';
+  } else {
+    h += '<div class="io2"><label class="field" style="flex:1"><span>현재 순자산 (원)</span><input id="ae-bal" inputmode="numeric" value="' + (item ? comma(item.balance) : '') + '"></label>' +
+      '<label class="field" style="flex:0 0 36%"><span>평가손익률 (%)</span><input id="ae-rate" inputmode="decimal" value="' + (item && item.rate ? item.rate : '') + '" placeholder="-1.74"></label></div>';
+  }
+  h += '<button class="widebtn solid" data-act="asset-save" style="margin-top:12px">저장</button>';
+  if (item) h += '<button class="widebtn" data-act="asset-del" style="color:#C44E44;border-color:#F3C6C3">삭제</button>';
+  h += '</div>';
+  openSheet(h);
+}
+
+function saveAssetItemModal() {
+  if (!assetEd) return;
+  var kind = assetEd.kind, id = assetEd.id;
+  if (kind === 'emergency') {
+    var ek = (document.getElementById('ae-kind') || {}).value === 'out' ? 'out' : 'in';
+    var edate = (document.getElementById('ae-date') || {}).value || todayISO();
+    var ebank = ((document.getElementById('ae-bank') || {}).value || '').trim() || '비상금 통장';
+    var eamt = num((document.getElementById('ae-amt') || {}).value);
+    var ememo = ((document.getElementById('ae-memo') || {}).value || '').trim();
+    if (!(eamt > 0)) { showToast('금액을 입력해 주세요'); return; }
+    DB.emergencyLogs = DB.emergencyLogs || [];
+    if (id) {
+      var idx = DB.emergencyLogs.findIndex(function (x) { return x.id === id; });
+      if (idx >= 0) {
+        var old = DB.emergencyLogs[idx];
+        DB.emergencyLogs[idx] = { id: id, date: edate, bank: ebank, kind: ek, amount: eamt, memo: ememo, txnId: old.txnId || '' };
+      }
+    } else {
+      var tid = '';
+      if (ek === 'in') {
+        tid = uid();
+        DB.txns.push(cleanTxn({ id: tid, date: edate, type: 'saving', scope: 'couple', cat: '비상금', sub: '', amount: eamt, inst: 1, method: CASH_NAME, owner: '부부', memo: ebank + (ememo ? ' · ' + ememo : ''), created: new Date().toISOString() }));
+      }
+      DB.emergencyLogs.unshift({ id: 'emg_' + uid(), date: edate, bank: ebank, kind: ek, amount: eamt, memo: ememo, txnId: tid });
+    }
+    commit(true); closeSheet(); showToast('비상금 내역을 저장했어요');
+    return;
+  }
+
+  var nm = ((document.getElementById('ae-name') || {}).value || '').trim() || '상품';
+  var st = (document.getElementById('ae-status') || {}).value || 'active';
+  if (kind === 'savings') {
+    DB.savingAccounts = DB.savingAccounts || [];
+    var obj = {
+      id: id || 'sav_' + uid(), name: nm, status: st,
+      balance: num((document.getElementById('ae-bal') || {}).value),
+      rate: num((document.getElementById('ae-rate') || {}).value),
+      start: (document.getElementById('ae-start') || {}).value || '',
+      end: (document.getElementById('ae-end') || {}).value || '', memo: ''
+    };
+    if (id) { var i1 = DB.savingAccounts.findIndex(function (x) { return x.id === id; }); if (i1 >= 0) DB.savingAccounts[i1] = obj; }
+    else DB.savingAccounts.push(obj);
+  } else if (kind === 'fund') {
+    DB.fundAccounts = DB.fundAccounts || [];
+    var pri = num((document.getElementById('ae-pri') || {}).value);
+    var val = num((document.getElementById('ae-val') || {}).value);
+    var rt = num((document.getElementById('ae-rate') || {}).value);
+    if (!rt && pri > 0) rt = Number((((val - pri) / pri) * 100).toFixed(2));
+    var fobj = { id: id || 'fnd_' + uid(), name: nm, status: st, principal: pri, value: val, rate: rt, date: todayISO(), memo: '' };
+    if (id) { var i2 = DB.fundAccounts.findIndex(function (x) { return x.id === id; }); if (i2 >= 0) DB.fundAccounts[i2] = fobj; }
+    else DB.fundAccounts.push(fobj);
+  } else {
+    DB.pensionAccounts = DB.pensionAccounts || [];
+    var pobj = { id: id || 'pen_' + uid(), name: nm, status: st, balance: num((document.getElementById('ae-bal') || {}).value), rate: num((document.getElementById('ae-rate') || {}).value), date: todayISO(), memo: '' };
+    if (id) { var i3 = DB.pensionAccounts.findIndex(function (x) { return x.id === id; }); if (i3 >= 0) DB.pensionAccounts[i3] = pobj; }
+    else DB.pensionAccounts.push(pobj);
+  }
+  commit(true); closeSheet(); showToast('저장했어요');
+}
+
+function deleteAssetItemModal() {
+  if (!assetEd || !assetEd.id) return;
+  var kind = assetEd.kind, id = assetEd.id;
+  if (kind === 'savings') DB.savingAccounts = (DB.savingAccounts || []).filter(function (x) { return x.id !== id; });
+  else if (kind === 'fund') DB.fundAccounts = (DB.fundAccounts || []).filter(function (x) { return x.id !== id; });
+  else if (kind === 'pension') DB.pensionAccounts = (DB.pensionAccounts || []).filter(function (x) { return x.id !== id; });
+  else if (kind === 'emergency') DB.emergencyLogs = (DB.emergencyLogs || []).filter(function (x) { return x.id !== id; });
+  commit(true); closeSheet(); showToast('삭제했어요');
+}
+
+var depEd = null;
+function openAssetDepositModal(kind, id) {
+  depEd = { kind: kind, id: id };
+  var h = '<div class="sheethead"><h2>💰 납입 기록 (메인 저축 연동)</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div><div class="sheetbody">' +
+    '<div class="io2"><label class="field" style="flex:1"><span>납입 날짜</span><input id="ad-date" type="date" value="' + todayISO() + '"></label>' +
+    '<label class="field" style="flex:1"><span>금액 (원)</span><input id="ad-amt" inputmode="numeric" placeholder="300,000"></label></div>' +
+    '<label class="field"><span>메모</span><input id="ad-memo" placeholder="예: 12월 정기납입"></label>' +
+    '<div class="sethelp">저장하면 이 계좌 잔액과 메인 화면 <b>이번 달 저축</b>에 함께 반영돼요.</div>' +
+    '<button class="widebtn solid" data-act="asset-deposit-save" style="margin-top:12px">납입 저장</button></div>';
+  openSheet(h);
+}
+function saveAssetDepositModal() {
+  if (!depEd) return;
+  var dt = (document.getElementById('ad-date') || {}).value || todayISO();
+  var amt = num((document.getElementById('ad-amt') || {}).value);
+  var memo = ((document.getElementById('ad-memo') || {}).value || '').trim();
+  if (!(amt > 0)) { showToast('금액을 입력해 주세요'); return; }
+  var cat = depEd.kind === 'savings' ? '적금' : (depEd.kind === 'fund' ? '펀드' : '연저펀');
+  var arr = depEd.kind === 'savings' ? (DB.savingAccounts || []) : (depEd.kind === 'fund' ? (DB.fundAccounts || []) : (DB.pensionAccounts || []));
+  var item = arr.find(function (x) { return x.id === depEd.id; });
+  if (item) {
+    if (depEd.kind === 'fund') { item.principal = num(item.principal) + amt; item.value = num(item.value) + amt; }
+    else item.balance = num(item.balance) + amt;
+  }
+  DB.txns.push(cleanTxn({ id: uid(), date: dt, type: 'saving', scope: 'couple', cat: cat, sub: '', amount: amt, inst: 1, method: CASH_NAME, owner: '부부', memo: ((item && item.name) ? item.name : cat) + (memo ? ' · ' + memo : ''), created: new Date().toISOString() }));
+  commit(true); closeSheet(); showToast('납입과 저축 연동을 완료했어요');
 }
 
 function openAssetsModal() {
@@ -685,6 +879,15 @@ document.addEventListener('click', function (e) {
   }
   if (act === 'edit-assets') { openAssetsModal(); return; }
   if (act === 'save-assets') { saveAssetsModal(); return; }
+  if (act === 'edit-military') { openMilitaryModal(); return; }
+  if (act === 'save-military') { saveMilitaryModal(); return; }
+  if (act === 'asset-tab') { UI.assetTab = el.getAttribute('data-v') || 'savings'; render(); return; }
+  if (act === 'asset-add') { openAssetItemModal(el.getAttribute('data-kind'), null); return; }
+  if (act === 'asset-edit') { openAssetItemModal(el.getAttribute('data-kind'), el.getAttribute('data-id')); return; }
+  if (act === 'asset-save') { saveAssetItemModal(); return; }
+  if (act === 'asset-del') { deleteAssetItemModal(); return; }
+  if (act === 'asset-deposit') { openAssetDepositModal(el.getAttribute('data-kind'), el.getAttribute('data-id')); return; }
+  if (act === 'asset-deposit-save') { saveAssetDepositModal(); return; }
   if (act === 'load-fixed') { loadFixedCosts(); return; }
   if (act === 'copy-settle') { copyText(settlementText(), '정산 내역을 복사했어요'); return; }
 

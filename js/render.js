@@ -11,6 +11,7 @@ var UI = {
   filter: 'all',
   lastPerson: 'jiwon',
   gauge: 'prev',
+  assetTab: 'savings',
   mpy: Number(thisYM().slice(0, 4))
 };
 
@@ -346,13 +347,9 @@ function viewCouple() {
   var html = '';
 
   /* 현재 모은 금액 (적금 / 펀드 / 연금저축 / 군인공제회 / 비상금) */
-  var ast = DB.assets || {};
-  var aSav = num(ast.savings) || (DB.savingInfo ? num(DB.savingInfo.balance) : 0);
-  var aFund = Math.round(fundCalc().value);
-  var aPen = num(ast.pension);
-  var aMil = num(ast.military);
-  var aEmg = num(ast.emergency);
-  var aTotal = aSav + aFund + aPen + aMil + aEmg;
+  var as = calcAssetsSummary();
+  var aSav = as.savings, aFund = as.fund, aPen = as.pension, aMil = as.military, aEmg = as.emergency;
+  var aTotal = as.total;
   var aList = [
     { ic: '🏦', nm: '적금', val: aSav, col: ['#A9CAA0', '#5C8A55'] },
     { ic: '📈', nm: '펀드', val: aFund, col: ['#C5D9EE', '#4A6E9B'] },
@@ -364,7 +361,7 @@ function viewCouple() {
   html += '<section class="cardbox" style="margin-bottom:12px">' +
     '<div class="cbhead"><span class="nm">💰 현재 모은 금액</span>' +
       '<div style="display:flex;align-items:center;gap:8px"><b style="font-size:17px;color:var(--ink,#2d241e)">' + comma(aTotal) + '원</b>' +
-      '<button class="copybtn" data-act="edit-assets">수정</button></div></div>';
+      '<button class="copybtn" data-act="edit-military">군인공제회 수정</button></div></div>';
   aList.forEach(function (item) {
     var share = aTotal > 0 ? (item.val / aTotal) * 100 : 0;
     html += '<div class="subrow' + (item.val ? '' : ' zero') + '" style="padding:7px 0">' +
@@ -372,53 +369,121 @@ function viewCouple() {
       '<span class="sb"><i style="width:' + clamp(share, 0, 100) + '%;background:linear-gradient(90deg,' + item.col[0] + ',' + item.col[1] + ')"></i></span>' +
       '<b>' + comma(item.val) + '원<em>' + (aTotal > 0 ? pct(share) : '') + '</em></b></div>';
   });
-  html += '<div class="mnote" style="margin-top:6px">펀드 평가금액은 메인 펀드 수익률과 자동 연동돼요.</div></section>';
+  html += '<div class="mnote" style="margin-top:6px">유지 중인 적금·펀드·연저펀·비상금과 메인 저축이 자동 연동돼요.</div></section>';
 
-  /* 자산별 상세 관리 카드 */
-  var fcCouple = fundCalc();
-  var siCouple = DB.savingInfo;
-  var pRate = num(ast.pensionRate);
+  /* 자산 상세 관리 서브탭 (적금 / 펀드 / 연저펀 / 비상금) */
+  var at = UI.assetTab || 'savings';
+  var aTabs = [
+    { k: 'savings', lb: '🏦 적금' },
+    { k: 'fund', lb: '📈 펀드' },
+    { k: 'pension', lb: '🪴 연저펀' },
+    { k: 'emergency', lb: '🛟 비상금' }
+  ];
+  var statusLabel = { active: '유지중', matured: '만기해지', canceled: '중도해지' };
+  var statusStyle = {
+    active: 'background:#EBF4E7;color:#4F7B46',
+    matured: 'background:#EFEAE4;color:#7A6D63',
+    canceled: 'background:#FCECEB;color:#C44E44'
+  };
+
   html += '<section class="cardbox" style="margin-bottom:12px">' +
-    '<div class="cbhead"><span class="nm">🗂️ 자산별 상세 관리</span>' +
-      '<button class="copybtn" data-act="edit-assets">전체 수정</button></div>';
+    '<div class="cbhead"><span class="nm">🗂️ 자산 상세 관리</span>' +
+      '<button class="copybtn" data-act="asset-add" data-kind="' + at + '">+ 추가</button></div>' +
+    '<div class="filters" style="margin:4px 0 10px">' + aTabs.map(function (t) {
+      return '<button class="fchip' + (at === t.k ? ' on' : '') + '" data-act="asset-tab" data-v="' + t.k + '">' + t.lb + '</button>';
+    }).join('') + '</div>';
 
-  // 1. 적금
-  html += '<div class="cc" data-act="edit-assets" style="cursor:pointer">' +
-    '<div class="cch"><b>🏦 ' + esc((siCouple && siCouple.name) || '적금') + '</b>' +
-      '<span class="cd">' + (siCouple && siCouple.rate ? '연 ' + siCouple.rate + '%' : '') + '</span></div>' +
-    '<div class="mgl"><span class="k">현 납입액</span><b>' + comma(aSav) + '원</b>' +
-      (siCouple && siCouple.end ? '<i>만기 ' + esc(siCouple.end.replace(/-/g, '.')) + '</i>' : '') + '</div>' +
-  '</div>';
-
-  // 2. 펀드
-  var fTitle = (DB.fund && DB.fund.name) ? DB.fund.name : '펀드';
-  html += '<div class="cc" data-act="fund" style="cursor:pointer">' +
-    '<div class="cch"><b>📈 ' + esc(fTitle) + '</b><span class="cd">수익률 기록 ▸</span></div>' +
-    '<div class="mgl"><span class="k">평가금액</span><b>' + comma(aFund) + '원</b>' +
-      '<i>원금 ' + comma(fcCouple.principal) + '원</i>' +
-      '<em class="' + (fcCouple.cum >= 0 ? 'up' : 'down') + '" style="color:' + (fcCouple.cum >= 0 ? '#5C8A55' : '#D05348') + '">' +
-      (fcCouple.cum >= 0 ? '+' : '') + fcCouple.cum.toFixed(2) + '%</em></div>' +
-  '</div>';
-
-  // 3. 연금저축
-  html += '<div class="cc" data-act="edit-assets" style="cursor:pointer">' +
-    '<div class="cch"><b>🪴 연금저축펀드</b><span class="cd">수정 ▸</span></div>' +
-    '<div class="mgl"><span class="k">현재 순자산</span><b>' + comma(aPen) + '원</b>' +
-      (pRate ? '<em style="color:' + (pRate >= 0 ? '#5C8A55' : '#D05348') + '">' + (pRate >= 0 ? '+' : '') + pRate.toFixed(2) + '%</em>' : '') + '</div>' +
-  '</div>';
-
-  // 4. 군인공제회
-  html += '<div class="cc" data-act="edit-assets" style="cursor:pointer">' +
-    '<div class="cch"><b>🎖️ 군인공제회 (퇴직급여)</b><span class="cd">연복리 4.9% → 27.1월 6.0%</span></div>' +
-    '<div class="mgl"><span class="k">현재 잔액</span><b>' + comma(aMil) + '원</b><i>저율과세 · 복리</i></div>' +
-  '</div>';
-
-  // 5. 비상금
-  html += '<div class="cc" data-act="edit-assets" style="cursor:pointer">' +
-    '<div class="cch"><b>🛟 비상금</b><span class="cd">수정 ▸</span></div>' +
-    '<div class="mgl"><span class="k">현재 잔액</span><b>' + comma(aEmg) + '원</b></div>' +
-  '</div>';
-
+  if (at === 'savings') {
+    var sArr = DB.savingAccounts || [];
+    if (!sArr.length) {
+      html += '<div class="mnote" style="padding:10px 0;text-align:center">등록된 적금이 없어요. <b>+ 추가</b>를 눌러 등록해 보세요.</div>';
+    } else {
+      sArr.forEach(function (x) {
+        var st = x.status || 'active';
+        var gaugeHtml = '';
+        if (x.start && x.end) {
+          var sS = new Date(x.start + 'T00:00:00'), sE = new Date(x.end + 'T00:00:00'), sN = new Date(todayISO() + 'T00:00:00');
+          var td = Math.max(1, Math.round((sE - sS) / 86400000));
+          var pd = clamp(Math.round((sN - sS) / 86400000), 0, td);
+          var rd = Math.max(0, Math.round((sE - sN) / 86400000));
+          var sp = (pd / td) * 100;
+          gaugeHtml = '<div class="mg" style="margin-top:6px"><div class="mgl"><span class="k">' +
+            esc(x.start.replace(/-/g, '.')) + ' ~ ' + esc(x.end.replace(/-/g, '.')) + '</span>' +
+            '<i>D-' + rd + '</i><em style="color:#5C8A55">' + pct(sp) + '</em></div>' +
+            '<div class="mtrack"><div class="mfill" style="width:' + clamp(sp, 0, 100) + '%;background:linear-gradient(90deg,#A9CAA0,#5C8A55)"></div></div></div>';
+        }
+        html += '<div class="cc" style="opacity:' + (st === 'active' ? '1' : '0.68') + '">' +
+          '<div class="cch" data-act="asset-edit" data-kind="savings" data-id="' + esc(x.id) + '" style="cursor:pointer">' +
+            '<b>' + esc(x.name) + ' <span class="pay" style="' + statusStyle[st] + ';border:0;font-size:10px">' + statusLabel[st] + '</span></b>' +
+            '<span class="cd">' + (x.rate ? '연 ' + x.rate + '% · ' : '') + '수정 ▸</span></div>' +
+          '<div class="mgl" data-act="asset-edit" data-kind="savings" data-id="' + esc(x.id) + '" style="cursor:pointer">' +
+            '<span class="k">납입액</span><b>' + comma(x.balance) + '원</b></div>' +
+          gaugeHtml +
+          (st === 'active' ? '<div style="margin-top:8px;text-align:right"><button class="copybtn" data-act="asset-deposit" data-kind="savings" data-id="' + esc(x.id) + '">+ 납입(저축 연동)</button></div>' : '') +
+        '</div>';
+      });
+    }
+  } else if (at === 'fund') {
+    var fArr = DB.fundAccounts || [];
+    if (!fArr.length) {
+      html += '<div class="mnote" style="padding:10px 0;text-align:center">등록된 펀드가 없어요. <b>+ 추가</b>를 눌러 등록해 보세요.</div>';
+    } else {
+      fArr.forEach(function (x) {
+        var st = x.status || 'active';
+        var r = num(x.principal) > 0 ? ((num(x.value) - num(x.principal)) / num(x.principal)) * 100 : num(x.rate);
+        html += '<div class="cc" style="opacity:' + (st === 'active' ? '1' : '0.68') + '">' +
+          '<div class="cch" data-act="asset-edit" data-kind="fund" data-id="' + esc(x.id) + '" style="cursor:pointer">' +
+            '<b>' + esc(x.name) + ' <span class="pay" style="' + statusStyle[st] + ';border:0;font-size:10px">' + statusLabel[st] + '</span></b>' +
+            '<span class="cd">수정 ▸</span></div>' +
+          '<div class="mgl" data-act="asset-edit" data-kind="fund" data-id="' + esc(x.id) + '" style="cursor:pointer">' +
+            '<span class="k">평가금액</span><b>' + comma(x.value) + '원</b><i>원금 ' + comma(x.principal) + '원</i>' +
+            '<em style="color:' + (r >= 0 ? '#5C8A55' : '#D05348') + '">' + (r >= 0 ? '+' : '') + r.toFixed(2) + '%</em></div>' +
+          (st === 'active' ? '<div style="margin-top:8px;text-align:right"><button class="copybtn" data-act="asset-deposit" data-kind="fund" data-id="' + esc(x.id) + '">+ 입금(저축 연동)</button></div>' : '') +
+        '</div>';
+      });
+    }
+  } else if (at === 'pension') {
+    var pArr = DB.pensionAccounts || [];
+    if (!pArr.length) {
+      html += '<div class="mnote" style="padding:10px 0;text-align:center">등록된 연금저축이 없어요. <b>+ 추가</b>를 눌러 등록해 보세요.</div>';
+    } else {
+      pArr.forEach(function (x) {
+        var st = x.status || 'active';
+        var r = num(x.rate);
+        html += '<div class="cc" style="opacity:' + (st === 'active' ? '1' : '0.68') + '">' +
+          '<div class="cch" data-act="asset-edit" data-kind="pension" data-id="' + esc(x.id) + '" style="cursor:pointer">' +
+            '<b>' + esc(x.name) + ' <span class="pay" style="' + statusStyle[st] + ';border:0;font-size:10px">' + statusLabel[st] + '</span></b>' +
+            '<span class="cd">수정 ▸</span></div>' +
+          '<div class="mgl" data-act="asset-edit" data-kind="pension" data-id="' + esc(x.id) + '" style="cursor:pointer">' +
+            '<span class="k">순자산</span><b>' + comma(x.balance) + '원</b>' +
+            (r ? '<em style="color:' + (r >= 0 ? '#5C8A55' : '#D05348') + '">' + (r >= 0 ? '+' : '') + r.toFixed(2) + '%</em>' : '') + '</div>' +
+          (st === 'active' ? '<div style="margin-top:8px;text-align:right"><button class="copybtn" data-act="asset-deposit" data-kind="pension" data-id="' + esc(x.id) + '">+ 납입(저축 연동)</button></div>' : '') +
+        '</div>';
+      });
+    }
+  } else if (at === 'emergency') {
+    var eArr = DB.emergencyLogs || [];
+    var banks = Object.keys(as.emgBanks || {});
+    if (banks.length) {
+      html += '<div class="ckrow" style="margin-bottom:8px">' + banks.map(function (bk) {
+        return '<span class="ckchip">' + esc(bk) + ' <b>' + comma(as.emgBanks[bk]) + '원</b></span>';
+      }).join('') + '</div>';
+    }
+    if (!eArr.length) {
+      html += '<div class="mnote" style="padding:10px 0;text-align:center">아직 비상금 입출금 기록이 없어요. <b>+ 추가</b>로 통장별 내역을 남겨 보세요.</div>';
+    } else {
+      eArr.forEach(function (x) {
+        var isOut = x.kind === 'out';
+        html += '<button class="txn" data-act="asset-edit" data-kind="emergency" data-id="' + esc(x.id) + '">' +
+          '<div class="tl">' +
+            '<div class="tcat"><span class="pay">' + esc(x.bank) + '</span><span class="memo' + (x.memo ? '' : ' none') + '">' + esc(x.memo || (isOut ? '출금' : '입금')) + '</span></div>' +
+            '<div class="tmeta">' + esc(x.date) + ' · ' + (isOut ? '출금' : '입금(저축 연동)') + '</div>' +
+          '</div>' +
+          '<div class="tamt ' + (isOut ? 'expense' : 'income') + '">' + (isOut ? '−' : '+') + comma(x.amount) + '원</div>' +
+        '</button>';
+      });
+    }
+  }
   html += '</section>';
 
   html += '<button class="widebtn" data-act="load-fixed">🔁 고정비 ‘지난달 불러오기’</button>';

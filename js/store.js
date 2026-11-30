@@ -23,7 +23,7 @@ var SUBCATS = {
   '개인지출': PERSONAL_SUBS
 };
 var INC_CATS = ['정기월급', '상여금', '기타수입'];
-var SAV_CATS = ['적금', '펀드', '비상금'];
+var SAV_CATS = ['적금', '펀드', '연저펀', '비상금'];
 
 /* ---------------- 실제 보유 카드 ----------------
    제훈: 신용 2(농협·국민) + 체크 2(용돈체크·부부체크)
@@ -72,7 +72,7 @@ var PERSONAL_COLOR = {
   '기타':     ['#E0D3C6', '#8A6A52']
 };
 var INC_ICON = { '정기월급': '💰', '상여금': '🎁', '기타수입': '🌱' };
-var SAV_ICON = { '적금': '🏦', '펀드': '📈', '비상금': '🛟' };
+var SAV_ICON = { '적금': '🏦', '펀드': '📈', '연저펀': '🪴', '비상금': '🛟' };
 var INC_COLOR = ['#E6D5C8', '#8A6A52'];
 var SAV_COLOR = ['#C5D9EE', '#4A6E9B'];
 
@@ -107,6 +107,10 @@ function defaultDoc() {
     fund: { principal: 0, weeks: [] },
     savingInfo: null,
     assets: { savings: 0, pension: 0, pensionRate: 0, military: 0, emergency: 0 },
+    savingAccounts: [],
+    fundAccounts: [],
+    pensionAccounts: [],
+    emergencyLogs: [],
     deleted: [],
     updatedAt: null
   };
@@ -282,6 +286,19 @@ function ensureDoc(d) {
       emergency: num(d.assets.emergency)
     };
   }
+  function cleanStatus(st) { return (st === 'matured' || st === 'canceled') ? st : 'active'; }
+  out.savingAccounts = Array.isArray(d.savingAccounts) ? d.savingAccounts.filter(function (x) { return x && x.id; }).map(function (x) {
+    return { id: String(x.id), name: String(x.name || '적금'), start: String(x.start || ''), end: String(x.end || ''), rate: num(x.rate), balance: num(x.balance), status: cleanStatus(x.status), memo: String(x.memo || '') };
+  }) : [];
+  out.fundAccounts = Array.isArray(d.fundAccounts) ? d.fundAccounts.filter(function (x) { return x && x.id; }).map(function (x) {
+    return { id: String(x.id), name: String(x.name || '펀드'), principal: num(x.principal), value: num(x.value), rate: num(x.rate), date: String(x.date || ''), status: cleanStatus(x.status), memo: String(x.memo || '') };
+  }) : [];
+  out.pensionAccounts = Array.isArray(d.pensionAccounts) ? d.pensionAccounts.filter(function (x) { return x && x.id; }).map(function (x) {
+    return { id: String(x.id), name: String(x.name || '연금저축펀드'), balance: num(x.balance), rate: num(x.rate), date: String(x.date || ''), status: cleanStatus(x.status), memo: String(x.memo || '') };
+  }) : [];
+  out.emergencyLogs = Array.isArray(d.emergencyLogs) ? d.emergencyLogs.filter(function (x) { return x && x.id; }).map(function (x) {
+    return { id: String(x.id), date: String(x.date || todayISO()), bank: String(x.bank || '비상금 통장'), kind: (x.kind === 'out' ? 'out' : 'in'), amount: Math.max(0, num(x.amount)), memo: String(x.memo || ''), txnId: String(x.txnId || '') };
+  }).sort(function (a, b) { return a.date > b.date ? -1 : (a.date < b.date ? 1 : 0); }) : [];
   out.deleted = Array.isArray(d.deleted) ? d.deleted.filter(function (x) { return x && x.id; }).slice(-400) : [];
   out.updatedAt = d.updatedAt || null;
   return out;
@@ -758,3 +775,66 @@ function sampleDoc(ym) {
   };
   return doc;
 }
+
+/* ---------------- 자산 통합 계산 ---------------- */
+function calcAssetsSummary() {
+  var ast = DB.assets || {};
+  var savArr = Array.isArray(DB.savingAccounts) ? DB.savingAccounts : [];
+  var fundArr = Array.isArray(DB.fundAccounts) ? DB.fundAccounts : [];
+  var penArr = Array.isArray(DB.pensionAccounts) ? DB.pensionAccounts : [];
+  var emgArr = Array.isArray(DB.emergencyLogs) ? DB.emergencyLogs : [];
+
+  var sav = 0;
+  if (savArr.length) {
+    savArr.forEach(function (x) { if (x.status === 'active') sav += num(x.balance); });
+  } else {
+    sav = num(ast.savings) || (DB.savingInfo ? num(DB.savingInfo.balance) : 0);
+  }
+
+  var fund = 0, fundPrincipal = 0;
+  if (fundArr.length) {
+    fundArr.forEach(function (x) {
+      if (x.status === 'active') {
+        fund += num(x.value);
+        fundPrincipal += num(x.principal);
+      }
+    });
+  } else {
+    var fc = fundCalc();
+    fund = Math.round(fc.value);
+    fundPrincipal = fc.principal;
+  }
+
+  var pen = 0;
+  if (penArr.length) {
+    penArr.forEach(function (x) { if (x.status === 'active') pen += num(x.balance); });
+  } else {
+    pen = num(ast.pension);
+  }
+
+  var emg = 0;
+  var emgBanks = {};
+  if (emgArr.length) {
+    emgArr.forEach(function (x) {
+      var delta = x.kind === 'out' ? -num(x.amount) : num(x.amount);
+      emg += delta;
+      var bk = x.bank || '비상금 통장';
+      emgBanks[bk] = (emgBanks[bk] || 0) + delta;
+    });
+  } else {
+    emg = num(ast.emergency);
+  }
+
+  var mil = num(ast.military);
+  return {
+    savings: sav,
+    fund: fund,
+    fundPrincipal: fundPrincipal,
+    pension: pen,
+    military: mil,
+    emergency: Math.max(0, emg),
+    emgBanks: emgBanks,
+    total: sav + fund + pen + mil + Math.max(0, emg)
+  };
+}
+

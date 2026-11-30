@@ -271,7 +271,11 @@ function mergeDocs(local, remote) {
   out.settings = JSON.parse(JSON.stringify(newest.settings));
   out.fund = JSON.parse(JSON.stringify(newest.fund));
   out.savingInfo = newest.savingInfo ? JSON.parse(JSON.stringify(newest.savingInfo)) : (r.savingInfo || l.savingInfo || null);
-  out.assets = JSON.parse(JSON.stringify(newest.assets || r.assets || l.assets || { savings: 0, pension: 0, military: 0, emergency: 0 }));
+  out.assets = JSON.parse(JSON.stringify(newest.assets || r.assets || l.assets || { savings: 0, pension: 0, pensionRate: 0, military: 0, emergency: 0 }));
+  out.savingAccounts = JSON.parse(JSON.stringify((newest.savingAccounts && newest.savingAccounts.length ? newest.savingAccounts : (r.savingAccounts && r.savingAccounts.length ? r.savingAccounts : l.savingAccounts)) || []));
+  out.fundAccounts = JSON.parse(JSON.stringify((newest.fundAccounts && newest.fundAccounts.length ? newest.fundAccounts : (r.fundAccounts && r.fundAccounts.length ? r.fundAccounts : l.fundAccounts)) || []));
+  out.pensionAccounts = JSON.parse(JSON.stringify((newest.pensionAccounts && newest.pensionAccounts.length ? newest.pensionAccounts : (r.pensionAccounts && r.pensionAccounts.length ? r.pensionAccounts : l.pensionAccounts)) || []));
+  out.emergencyLogs = JSON.parse(JSON.stringify((newest.emergencyLogs && newest.emergencyLogs.length ? newest.emergencyLogs : (r.emergencyLogs && r.emergencyLogs.length ? r.emergencyLogs : l.emergencyLogs)) || []));
   out.txns = Object.keys(map).map(function (k) { return map[k]; }).filter(function (t) { return !del[t.id]; });
   out.deleted = Object.keys(del).filter(function (id) { return del[id] > cutoff; })
     .map(function (id) { return { id: id, at: del[id] }; }).slice(-300);
