@@ -12,6 +12,7 @@ var UI = {
   lastPerson: 'jiwon',
   gauge: 'prev',
   assetTab: 'savings',
+  mainView: 'expense',
   mpy: Number(thisYM().slice(0, 4))
 };
 
@@ -198,26 +199,28 @@ function viewMain() {
 
   var html = '';
 
-  /* 맨 위: 지출 · 수입 · 저축 1:1:1 요약 카드 */
+  /* 맨 위: 지출 · 수입 · 저축 1:1:1 요약 카드 (누르면 아래 상세 전환) */
+  var mv = UI.mainView || 'expense';
   var incMap = sumByTypeCat(sh, 'income');
   var savMap = sumByTypeCat(sh, 'saving');
   var expTop = EXP_CATS.map(function (c) { return { c: c, v: sumCat(sh, c) }; }).sort(function (a, b) { return b.v - a.v; });
+  var selCss = 'border:1.5px solid #E07A5F;background:#FFF9F5;box-shadow:0 2px 8px rgba(224,122,95,.12);';
   html += '<section class="sec" style="margin-top:4px"><div class="sumgrid" style="grid-template-columns:1fr 1fr 1fr;gap:6px">';
-  html += '<div class="sumcard" style="padding:10px 8px"><h3 style="font-size:11px;display:flex;flex-direction:column;gap:2px"><span>💸 지출' + (base > 0 ? ' <em style="font-style:normal;font-weight:500;color:#8A7E75">(' + pct(ratio) + ')</em>' : '') + '</span><span class="tot" style="font-size:12px">' + comma(exp) + '원</span></h3>';
+  html += '<button class="sumcard" data-act="main-view" data-v="expense" style="padding:10px 8px;text-align:left;cursor:pointer;' + (mv === 'expense' ? selCss : '') + '"><h3 style="font-size:11px;display:flex;flex-direction:column;gap:2px"><span>💸 지출' + (base > 0 ? ' <em style="font-style:normal;font-weight:500;color:#8A7E75">(' + pct(ratio) + ')</em>' : '') + '</span><span class="tot" style="font-size:12px">' + comma(exp) + '원</span></h3>';
   expTop.slice(0, 4).forEach(function (x) {
     html += '<div class="srow' + (x.v ? '' : ' zero') + '" style="font-size:10px;padding:2px 0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.c) + '</span><b>' + comma(x.v) + '</b></div>';
   });
-  html += '</div>';
-  html += '<div class="sumcard" style="padding:10px 8px"><h3 style="font-size:11px;display:flex;flex-direction:column;gap:2px"><span>💰 수입</span><span class="tot" style="font-size:12px">' + comma(inc) + '원</span></h3>';
+  html += '</button>';
+  html += '<button class="sumcard" data-act="main-view" data-v="income" style="padding:10px 8px;text-align:left;cursor:pointer;' + (mv === 'income' ? selCss : '') + '"><h3 style="font-size:11px;display:flex;flex-direction:column;gap:2px"><span>💰 수입</span><span class="tot" style="font-size:12px">' + comma(inc) + '원</span></h3>';
   INC_CATS.forEach(function (c) {
     html += '<div class="srow' + (incMap[c] ? '' : ' zero') + '" style="font-size:10px;padding:2px 0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(c) + '</span><b>' + comma(incMap[c]) + '</b></div>';
   });
-  html += '</div>';
-  html += '<div class="sumcard" style="padding:10px 8px"><h3 style="font-size:11px;display:flex;flex-direction:column;gap:2px"><span>🏦 저축</span><span class="tot" style="font-size:12px">' + comma(sav) + '원</span></h3>';
+  html += '</button>';
+  html += '<button class="sumcard" data-act="main-view" data-v="saving" style="padding:10px 8px;text-align:left;cursor:pointer;' + (mv === 'saving' ? selCss : '') + '"><h3 style="font-size:11px;display:flex;flex-direction:column;gap:2px"><span>🏦 저축</span><span class="tot" style="font-size:12px">' + comma(sav) + '원</span></h3>';
   SAV_CATS.forEach(function (c) {
     html += '<div class="srow' + (savMap[c] ? '' : ' zero') + '" style="font-size:10px;padding:2px 0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(c) + '</span><b>' + comma(savMap[c]) + '</b></div>';
   });
-  html += '</div></div></section>';
+  html += '</button></div></section>';
 
   /* 간편 입력 (지출 · 수입 · 저축 1:1:1 비율) */
   html += '<div class="quickrow" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">' +
@@ -242,6 +245,22 @@ function viewMain() {
       '<button class="p1" data-act="quick-add">➕ 첫 지출 기록</button><button class="p2" data-act="sample">예시로 둘러보기</button>') + '</div>';
   }
 
+  if (mv === 'income' || mv === 'saving') {
+    var mType = mv;
+    var mRows = sortTxns(sh.filter(function (t) { return t.type === mType; }));
+    var mTitle = mType === 'income' ? '💰 이번 달 수입 상세' : '🏦 이번 달 저축 상세';
+    var mSum = mType === 'income' ? inc : sav;
+    html += '<section class="sec"><div class="sechead"><span class="dot"></span><span class="t">' + mTitle + '</span>' +
+      '<span class="c">합계 <b>' + comma(mSum) + '원</b></span></div>';
+    html += '<div class="catblock" style="padding:6px 12px">';
+    if (mRows.length) {
+      html += '<div class="txns">' + mRows.map(function (t) { return txRow(t); }).join('') + '</div>';
+    } else {
+      html += '<div class="catempty" style="padding:16px 0">이번 달 ' + (mType === 'income' ? '수입' : '저축') + ' 내역이 없어요</div>';
+    }
+    html += '<button class="widebtn solid" style="margin:8px 0 6px;padding:9px" data-act="' + (mType === 'income' ? 'quick-income' : 'quick-saving') + '">＋ ' + (mType === 'income' ? '수입' : '저축') + ' 기록</button>';
+    html += '</div></section>';
+  } else {
   /* 중분류 게이지 (부부 공동 · 순서 고정) */
   html += '<section class="sec"><div class="sechead"><span class="dot"></span><span class="t">분류별 지출</span>' +
     '<span class="c">부부 공동 · 합계 <b>' + comma(exp) + '원</b></span></div>';
@@ -288,6 +307,7 @@ function viewMain() {
     html += '</div>';
   });
   html += '</section>';
+  }
 
   /* 수입 · 저축 요약은 상단 지출·수입·저축 1:1:1 카드로 이동됨 */
 
