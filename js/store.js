@@ -254,6 +254,7 @@ function ensureDoc(d) {
   }
   out.txns = Array.isArray(d.txns) ? d.txns.filter(validTxn).map(cleanTxn) : [];
   if (d.fund && typeof d.fund === 'object') {
+    out.fund.name = String(d.fund.name || '').slice(0, 80);
     out.fund.principal = num(d.fund.principal);
     out.fund.weeks = Array.isArray(d.fund.weeks) ? d.fund.weeks.filter(function (w) {
       return w && /^\d{4}-\d{2}-\d{2}$/.test(String(w.d || ''));
