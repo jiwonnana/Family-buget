@@ -109,8 +109,9 @@ function totalAssetTrendChart(rows, range, curTotal) {
 
   return '<section class="cardbox" style="margin-bottom:12px">' +
     '<div class="cbhead" style="justify-content:space-between;gap:8px"><span class="nm">📈 모은 금액 추이</span>' +
-      '<div class="seg" style="margin:0 0 0 auto;gap:4px">' + rTabs.map(function (t) {
-        return '<button data-act="asset-range" data-v="' + t.k + '" class="' + (range === t.k ? 'on' : '') + '" style="padding:5px 12px;font-size:11px;min-width:46px">' + t.lb + '</button>';
+      '<div style="margin-left:auto;display:inline-flex;gap:4px;background:#F5EFE9;padding:3px;border-radius:11px">' + rTabs.map(function (t) {
+        var on = range === t.k;
+        return '<button data-act="asset-range" data-v="' + t.k + '" style="margin-left:0;border:0;border-radius:8px;padding:5px 11px;font-size:11px;font-weight:800;cursor:pointer;background:' + (on ? '#fff' : 'transparent') + ';color:' + (on ? '#2D241E' : '#8A7E75') + ';box-shadow:' + (on ? '0 1px 3px rgba(0,0,0,.08)' : 'none') + '">' + t.lb + '</button>';
       }).join('') + '</div></div>' +
     '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:86px;display:block;overflow:visible">' +
       '<line x1="0" y1="' + (H / 2) + '" x2="' + W + '" y2="' + (H / 2) + '" stroke="#EFE6DC" stroke-dasharray="3 3"/>' +
