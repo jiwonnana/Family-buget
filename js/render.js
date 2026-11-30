@@ -483,10 +483,11 @@ function viewPerson(p) {
   }
   html += '</section>';
 
-  /* 진행 중인 할부 내역 (전체 결제액 대비 남은 할부 잔액 게이지 + 마지막 결제일) */
+  /* 진행 중인 할부 내역 (전체 결제액 대비 납부 게이지 + 이번 달 예정액 + 마지막 결제일) */
   var today = todayISO();
   var instItems = [];
   var instRemTotal = 0;
+  var instMonthTotal = 0;
   for (var ii = 0; ii < DB.txns.length; ii++) {
     var it = DB.txns[ii];
     if (it.type !== 'expense' || !(num(it.inst) > 1)) continue;
@@ -494,10 +495,12 @@ function viewPerson(p) {
     var icard = CARD_BY_NAME[it.method];
     var icfg = icard ? cardCfg(icard.id) : null;
     var iparts = instParts(it);
+    var payRange = icfg ? cycleForPayMonth(icfg, ym) : null;
     var remAmt = 0, remCnt = 0;
     for (var kk = 0; kk < iparts.length; kk++) {
       var pDate = icfg ? cycleRange(icfg, iparts[kk].date).pay : iparts[kk].date;
       if (!pDate || pDate >= today) { remAmt += iparts[kk].amount; remCnt++; }
+      if (payRange && inRange(iparts[kk].date, payRange.start, payRange.end)) instMonthTotal += iparts[kk].amount;
     }
     if (remAmt <= 0) continue;
     var lastPart = iparts[iparts.length - 1];
@@ -509,7 +512,7 @@ function viewPerson(p) {
 
   html += '<section class="cardbox" style="margin-top:12px">' +
     '<div class="cbhead"><span class="nm">📆 진행 중인 할부</span>' +
-      '<span class="tag">' + (instItems.length ? instItems.length + '건 · 잔액 ' + comma(instRemTotal) + '원' : '없음') + '</span></div>';
+      '<span class="tag">' + (instItems.length ? instItems.length + '건 · ' + payMon + '월 ' + comma(instMonthTotal) + '원 · 잔액 ' + comma(instRemTotal) + '원' : '없음') + '</span></div>';
   if (instItems.length) {
     instItems.forEach(function (x) {
       var title = x.t.memo || (x.t.sub || x.t.cat);
