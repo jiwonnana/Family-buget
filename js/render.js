@@ -514,9 +514,16 @@ function viewPerson(p) {
     instItems.forEach(function (x) {
       var title = x.t.memo || (x.t.sub || x.t.cat);
       var lastDot = String(x.lastPay || '').replace(/-/g, '.');
+      var paidAmt = Math.max(0, x.t.amount - x.remAmt);
+      var paidRatio = x.t.amount > 0 ? (paidAmt / x.t.amount) * 100 : 0;
       html += '<div class="cc" data-act="edit" data-id="' + esc(x.t.id) + '" style="cursor:pointer">' +
         '<div class="cch"><b>' + esc(title) + '</b><span class="cd">' + esc(x.t.method) + ' · ' + x.t.inst + '개월</span></div>' +
-        miniGauge('남은 할부 잔액', x.remAmt, x.t.amount) +
+        '<div class="mg">' +
+          '<div class="mgr"><span class="mgl">남은 잔액</span>' +
+            '<span class="mgv"><b>' + comma(x.remAmt) + '</b> / ' + comma(x.t.amount) + '</span>' +
+            '<em class="mgp" style="color:#5C8A55">' + pct(paidRatio) + ' 납부</em></div>' +
+          '<div class="mgb"><i style="width:' + clamp(paidRatio, 0, 100) + '%;background:linear-gradient(90deg,#A9CAA0,#5C8A55)"></i></div>' +
+        '</div>' +
         '<div class="mnote">마지막 할부 결제일 <b>' + esc(lastDot) + '</b> · 남은 ' + x.remCnt + '회 (월 ' + comma(x.monthly) + '원)</div>' +
       '</div>';
     });
