@@ -293,8 +293,9 @@ function viewMain() {
   /* 펀드 카드 */
   var fc = fundCalc();
   if (fc.principal > 0 || fc.rows.length) {
+    var fname = (DB.fund && DB.fund.name) ? esc(DB.fund.name) : '펀드';
     html += '<section class="sec"><div class="fundcard">' +
-      '<div class="fundtop">📈 펀드' + (fc.last ? ' · ' + md(fc.last.d) + ' 기준' : '') + '<button data-act="fund">수익률 기록</button></div>' +
+      '<div class="fundtop">📈 ' + fname + (fc.last ? ' · ' + md(fc.last.d) + ' 기준' : '') + '<button data-act="fund">수익률 기록</button></div>' +
       '<div class="fundgrid">' +
         '<div class="f">원금<b>' + comma(fc.principal) + '</b></div>' +
         '<div class="f">평가금액<b>' + comma(fc.value) + '</b></div>' +
