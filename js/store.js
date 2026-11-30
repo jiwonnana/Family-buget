@@ -290,12 +290,33 @@ function cleanTxn(t) {
     cat: cat,
     sub: sub,
     amount: Math.round(num(t.amount)),
+    inst: clamp(Math.round(num(t.inst)) || 1, 1, 36),
     method: method,
     owner: owner,
     shared: scope === 'couple',
     memo: String(t.memo || '').slice(0, 80),
     created: t.created || null
   };
+}
+
+function addMonthsISO(iso, addM) {
+  var y = Number(String(iso).slice(0, 4)), m = Number(String(iso).slice(5, 7)) - 1, d = Number(String(iso).slice(8, 10));
+  var totalM = y * 12 + m + addM;
+  var ny = Math.floor(totalM / 12), nm = totalM % 12;
+  var ym = ny + '-' + pad2(nm + 1);
+  return ym + '-' + pad2(Math.min(d, daysInMonth(ym)));
+}
+function instParts(t) {
+  var n = clamp(Math.round(num(t && t.inst)) || 1, 1, 36);
+  var amt = Math.round(num(t && t.amount));
+  if (n <= 1) return [{ date: t.date, amount: amt, idx: 1, total: 1 }];
+  var base = Math.floor(amt / n);
+  var rem = amt - base * n;
+  var out = [];
+  for (var k = 0; k < n; k++) {
+    out.push({ date: addMonthsISO(t.date, k), amount: base + (k === 0 ? rem : 0), idx: k + 1, total: n });
+  }
+  return out;
 }
 
 /* ---------------- 저장 ---------------- */
@@ -335,7 +356,25 @@ function isShared(t) { return scopeOf(t) === 'couple'; }
 function monthTxns(ym, list) {
   list = list || DB.txns;
   var out = [];
-  for (var i = 0; i < list.length; i++) if (list[i].date.slice(0, 7) === ym) out.push(list[i]);
+  for (var i = 0; i < list.length; i++) {
+    var t = list[i];
+    if (!(num(t.inst) > 1)) {
+      if (t.date.slice(0, 7) === ym) out.push(t);
+    } else {
+      var parts = instParts(t);
+      for (var k = 0; k < parts.length; k++) {
+        var p = parts[k];
+        if (p.date.slice(0, 7) === ym) {
+          out.push({
+            id: t.id, date: p.date, type: t.type, scope: t.scope, cat: t.cat, sub: t.sub,
+            amount: p.amount, inst: t.inst, method: t.method, owner: t.owner, shared: t.shared,
+            memo: (t.memo ? t.memo + ' ' : '') + '(' + p.idx + '/' + p.total + '할부)',
+            created: t.created
+          });
+        }
+      }
+    }
+  }
   return out;
 }
 function sumOf(list, type) {
@@ -430,7 +469,7 @@ function cardUsage(cardName, list) {
   return s;
 }
 function cardUsageAll(cardName) { return cardUsage(cardName, DB.txns); }
-/* 아직 결제일이 지나지 않은 미결제 카드 사용액 (결제일 다음 날부터 자동 차감) */
+/* 아직 결제일이 지나지 않은 미결제 카드 사용액 (결제일 다음 날부터 자동 차감, 할부는 남은 회차만) */
 function cardUsageUnpaid(cardName) {
   var c = CARD_BY_NAME[cardName];
   var cfg = c ? cardCfg(c.id) : null;
@@ -440,8 +479,11 @@ function cardUsageUnpaid(cardName) {
   for (var i = 0; i < DB.txns.length; i++) {
     var t = DB.txns[i];
     if (t.type !== 'expense' || t.method !== cardName) continue;
-    var cyc = cycleRange(cfg, t.date);
-    if (!cyc.pay || cyc.pay >= today) s += t.amount;
+    var parts = instParts(t);
+    for (var k = 0; k < parts.length; k++) {
+      var cyc = cycleRange(cfg, parts[k].date);
+      if (!cyc.pay || cyc.pay >= today) s += parts[k].amount;
+    }
   }
   return s;
 }
@@ -462,7 +504,11 @@ function cardUsageCycle(cardName, refISO) {
   var s = 0;
   for (var i = 0; i < DB.txns.length; i++) {
     var t = DB.txns[i];
-    if (t.type === 'expense' && t.method === cardName && inRange(t.date, r.start, r.end)) s += t.amount;
+    if (t.type !== 'expense' || t.method !== cardName) continue;
+    var parts = instParts(t);
+    for (var k = 0; k < parts.length; k++) {
+      if (inRange(parts[k].date, r.start, r.end)) s += parts[k].amount;
+    }
   }
   return { used: s, range: r };
 }

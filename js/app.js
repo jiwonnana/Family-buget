@@ -93,7 +93,8 @@ function openEditor(opts) {
     if (!t) { toast('내역을 찾지 못했어요'); return; }
     ed = {
       id: t.id, type: t.type, scope: scopeOf(t), cat: t.cat, sub: t.sub,
-      method: t.method, owner: t.owner, amount: t.amount, date: t.date, memo: t.memo
+      method: t.method, owner: t.owner, amount: t.amount, inst: clamp(num(t.inst) || 1, 1, 36),
+      date: t.date, memo: t.memo
     };
   } else {
     var tab = opts.tab || UI.tab;
@@ -123,7 +124,7 @@ function openEditor(opts) {
     }
     ed = {
       id: null, type: type, scope: scope, cat: cat, sub: sub, method: method, owner: owner,
-      amount: 0,
+      amount: 0, inst: 1,
       date: opts.date || (UI.ym === thisYM() ? todayISO() : isoOnDay(UI.ym, Math.min(Number(todayISO().slice(8, 10)), daysInMonth(UI.ym)))),
       memo: '',
       keepView: !!opts.keepView
@@ -210,13 +211,31 @@ function renderEditor() {
     }
 
     /* 2) 결제수단 — 실제 카드 */
+    var selCard = ed.method ? CARD_BY_NAME[ed.method] : null;
+    var isCredit = !!(selCard && selCard.kind === 'credit');
     h += '<div class="fld"><div class="lab">결제수단</div><div class="chips pchips">' +
       METHODS.map(function (m) {
         var c = CARD_BY_NAME[m];
         var ok = (c.owner === 'jehun' || c.owner === 'jiwon') ? c.owner : (c.owner === '부부' ? 'couple' : 'none');
         return '<button class="chip mchip own-' + ok + (ed.method === m ? ' on' : '') + '" data-act="ed-method" data-v="' + esc(m) + '">' + esc(m) + '</button>';
       }).join('') + '</div>' +
-      (ed.method && CARD_BY_NAME[ed.method] && CARD_BY_NAME[ed.method].kind === 'credit' ? creditNote(ed.method) : '') + '</div>';
+      (isCredit ? creditNote(ed.method) : '') + '</div>';
+
+    if (isCredit) {
+      var instVal = clamp(num(ed.inst) || 1, 1, 36);
+      var instPresets = [1, 2, 3, 6, 12];
+      var isCustomInst = instPresets.indexOf(instVal) < 0;
+      h += '<div class="fld"><div class="lab">결제 방식 (일시불 / 할부)</div><div class="chips">' +
+        instPresets.map(function (n) {
+          return '<button class="chip' + (instVal === n ? ' on' : '') + '" data-act="ed-inst" data-v="' + n + '">' + (n === 1 ? '일시불' : n + '개월') + '</button>';
+        }).join('') +
+        '<input id="edInstCustom" type="number" min="2" max="36" inputmode="numeric" placeholder="직접(개월)" value="' + (isCustomInst ? instVal : '') + '" style="width:82px;padding:6px 8px;border-radius:16px;border:1px solid ' + (isCustomInst ? '#E07A5F' : '#dfd6cd') + ';font-size:12px;text-align:center;background:#fff">' +
+        '</div>' +
+        (instVal > 1 && ed.amount > 0
+          ? '<div class="subnote">매달 약 <b>' + comma(Math.floor(ed.amount / instVal)) + '원</b> × ' + instVal + '회 (결제일 지날 때마다 1회차씩 한도 복구)</div>'
+          : (instVal > 1 ? '<div class="subnote">' + instVal + '개월 할부로 매달 결제주기에 나눠 반영돼요</div>' : '')) +
+      '</div>';
+    }
 
     h += '<div class="note">' + (personal
       ? '개인지출은 <b>메인 게이지에 들어가지 않고</b> ' + PEOPLE[ed.owner] + ' 탭에만 쌓여요.'
@@ -254,9 +273,14 @@ function readEditorFields() {
   var a = document.getElementById('edAmount');
   var d = document.getElementById('edDate');
   var m = document.getElementById('edMemo');
+  var ic = document.getElementById('edInstCustom');
   if (a) ed.amount = num(a.value);
   if (d && d.value) ed.date = d.value;
   if (m) ed.memo = m.value.slice(0, 40);
+  if (ic && String(ic.value).trim() !== '') {
+    var iv = Math.round(num(ic.value));
+    if (iv >= 2 && iv <= 36) ed.inst = iv;
+  }
 }
 function saveEditor() {
   readEditorFields();
@@ -272,9 +296,10 @@ function saveEditor() {
     var co = cardOwnerName(ed.method);
     owner = (co === 'jehun' || co === 'jiwon') ? co : '부부';
   }
+  var isCred = ed.type === 'expense' && CARD_BY_NAME[ed.method] && CARD_BY_NAME[ed.method].kind === 'credit';
   var rec = cleanTxn({
     id: ed.id || uid(), date: ed.date, type: ed.type, scope: ed.scope, cat: ed.cat, sub: ed.sub,
-    amount: ed.amount,
+    amount: ed.amount, inst: isCred ? clamp(num(ed.inst) || 1, 1, 36) : 1,
     method: ed.type === 'expense' ? ed.method : CASH_NAME,
     owner: owner, memo: ed.memo, created: new Date().toISOString()
   });
@@ -702,6 +727,7 @@ document.addEventListener('click', function (e) {
     return;
   }
   if (act === 'ed-sub') { readEditorFields(); ed.sub = el.getAttribute('data-v'); renderEditor(); return; }
+  if (act === 'ed-inst') { readEditorFields(); ed.inst = clamp(num(el.getAttribute('data-v')) || 1, 1, 36); var ic = document.getElementById('edInstCustom'); if (ic) ic.value = ''; renderEditor(); return; }
   if (act === 'ed-method') {
     readEditorFields();
     ed.method = el.getAttribute('data-v');
