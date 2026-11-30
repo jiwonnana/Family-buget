@@ -4,22 +4,70 @@
 'use strict';
 
 var APP_NAME = '우리집 가계부';
-var DOC_VERSION = 1;
+var DOC_VERSION = 2;
 
-/* 지출 중분류 — 순서 고정 (요구사항) */
+/* ---------------- 분류 체계 ----------------
+   부부 공동 지출(scope='couple') 중분류 6개 — 순서 고정
+   개인 지출(scope='personal') 중분류는 '개인지출' 하나 */
 var EXP_CATS = ['식비', '생활비', '교통비', '육아', '기타', '고정비'];
+var PERSONAL_CAT = '개인지출';
+var PERSONAL_SUBS = ['모임', '쇼핑', '취미·운동', '기타'];
+var SUBCATS = {
+  '식비':   ['장보기', '외식', '배달', '카페·간식'],
+  '생활비': ['생활용품', '주방용품'],
+  '교통비': ['코나 기름', '레이 기름', '차량·교통 기타'],
+  '육아':   [],
+  '기타':   ['경조사비', '병원비', '미용', '그외'],
+  '고정비': ['대출금', '관리비', '통신', '구독료', '보험료'],
+  '개인지출': PERSONAL_SUBS
+};
 var INC_CATS = ['정기월급', '상여금', '기타수입'];
 var SAV_CATS = ['적금', '펀드', '비상금'];
-var METHODS = ['부부 체크카드', '제훈 신용카드', '지원 신용카드', '현금·이체'];
 
-var CAT_ICON = { '식비': '🍚', '생활비': '🧺', '교통비': '🚌', '육아': '🍼', '기타': '✨', '고정비': '🔁' };
+/* ---------------- 실제 보유 카드 ----------------
+   제훈: 신용 2(농협·국민) + 체크 2(용돈체크·부부체크)
+   지원: 신용 3(농협·현대·삼성) + 체크 1(부부체크) */
+var CARDS = [
+  { id: 'jehun_nh',      name: '제훈 농협신카',   owner: 'jehun', kind: 'credit' },
+  { id: 'jehun_kb',      name: '제훈 국민신카',   owner: 'jehun', kind: 'credit' },
+  { id: 'jehun_allow',   name: '제훈 용돈체크',   owner: 'jehun', kind: 'check'  },
+  { id: 'jiwon_nh',      name: '지원 농협신카',   owner: 'jiwon', kind: 'credit' },
+  { id: 'jiwon_hyundai', name: '지원 현대신카',   owner: 'jiwon', kind: 'credit' },
+  { id: 'jiwon_samsung', name: '지원 삼성신카',   owner: 'jiwon', kind: 'credit' },
+  { id: 'couple_check',  name: '부부체크',        owner: '부부',  kind: 'check'  },
+  { id: 'cash',          name: '현금·이체',       owner: '',      kind: 'cash'   }
+];
+var METHODS = [];
+var CARD_BY_NAME = {};
+var CARD_BY_ID = {};
+for (var ci = 0; ci < CARDS.length; ci++) {
+  METHODS.push(CARDS[ci].name);
+  CARD_BY_NAME[CARDS[ci].name] = CARDS[ci];
+  CARD_BY_ID[CARDS[ci].id] = CARDS[ci];
+}
+/* 예전 버전 결제수단 이름 → 실제 카드 */
+var LEGACY_METHOD = {
+  '부부 체크카드': '부부체크',
+  '제훈 신용카드': '제훈 농협신카',
+  '지원 신용카드': '지원 농협신카'
+};
+var CASH_NAME = '현금·이체';
+
+var CAT_ICON = { '식비': '🍚', '생활비': '🧺', '교통비': '🚌', '육아': '🍼', '기타': '✨', '고정비': '🔁', '개인지출': '🙋' };
 var CAT_COLOR = {
   '식비':   ['#F7C9B8', '#E07A5F'],
   '생활비': ['#C3D9B9', '#5C8A55'],
   '교통비': ['#C5D9EE', '#4A6E9B'],
   '육아':   ['#F3C6D0', '#B65A72'],
   '기타':   ['#FBE3A8', '#B98B22'],
-  '고정비': ['#E0D3C6', '#8A6A52']
+  '고정비': ['#E0D3C6', '#8A6A52'],
+  '개인지출': ['#DCD3F0', '#6A5AA8']
+};
+var PERSONAL_COLOR = {
+  '모임':     ['#DCD3F0', '#6A5AA8'],
+  '쇼핑':     ['#F3C6D0', '#B65A72'],
+  '취미·운동': ['#C3D9B9', '#5C8A55'],
+  '기타':     ['#E0D3C6', '#8A6A52']
 };
 var INC_ICON = { '정기월급': '💰', '상여금': '🎁', '기타수입': '🌱' };
 var SAV_ICON = { '적금': '🏦', '펀드': '📈', '비상금': '🛟' };
@@ -30,17 +78,21 @@ var PEOPLE = { jehun: '제훈', jiwon: '지원' };
 var PERSON_COLOR = { '제훈': '#4A6E9B', '지원': '#B65A72' };
 var TYPE_TXT = { expense: '지출', income: '입금', saving: '저축' };
 
+function budgetDefaults() {
+  return { '식비': 700000, '생활비': 500000, '교통비': 200000, '육아': 500000, '기타': 300000, '고정비': 800000 };
+}
+function defaultCardCfg(card) {
+  var st = card.owner === 'jiwon' ? 25 : 14;
+  return { totalLimit: 0, monthLimit: 0, statementDay: st, startDay: (st % 28) + 1, priorUsed: 0 };
+}
 function defaultSettings() {
+  var cards = {};
+  for (var i = 0; i < CARDS.length; i++) {
+    if (CARDS[i].kind === 'credit') cards[CARDS[i].id] = defaultCardCfg(CARDS[i]);
+  }
   return {
-    budget: {
-      total: 3000000,
-      fallback: 0,
-      cats: { '식비': 700000, '생활비': 500000, '교통비': 200000, '육아': 500000, '기타': 300000, '고정비': 800000 }
-    },
-    cards: {
-      jehun: { totalLimit: 5000000, monthLimit: 1500000, statementDay: 14, startDay: 15, priorUsed: 0 },
-      jiwon: { totalLimit: 3000000, monthLimit: 1000000, statementDay: 25, startDay: 26, priorUsed: 0 }
-    }
+    budget: { total: 3000000, fallback: 0, cats: budgetDefaults() },
+    cards: cards
   };
 }
 function defaultDoc() {
@@ -146,15 +198,32 @@ function ensureDoc(d) {
     EXP_CATS.forEach(function (c) {
       out.settings.budget.cats[c] = num(b.cats && b.cats[c]) || 0;
     });
-    ['jehun', 'jiwon'].forEach(function (p) {
-      var src = (d.settings.cards && d.settings.cards[p]) || {};
-      var tgt = out.settings.cards[p];
-      tgt.totalLimit = num(src.totalLimit);
-      tgt.monthLimit = num(src.monthLimit);
-      tgt.statementDay = clamp(num(src.statementDay) || 14, 1, 28);
-      tgt.startDay = clamp(num(src.startDay) || 15, 1, 28);
-      tgt.priorUsed = num(src.priorUsed);
-    });
+
+    var src = (d.settings.cards && typeof d.settings.cards === 'object') ? d.settings.cards : {};
+    /* 카드 id로 저장된 새 구조인지 확인. 아니면 예전 {jehun:{}, jiwon:{}} 구조. */
+    var legacy = true;
+    for (var k in src) {
+      if (Object.prototype.hasOwnProperty.call(src, k) && CARD_BY_ID[k]) { legacy = false; break; }
+    }
+    var inherited = {};
+    for (var i = 0; i < CARDS.length; i++) {
+      var card = CARDS[i];
+      if (card.kind !== 'credit') continue;
+      var tgt = out.settings.cards[card.id];
+      var s = null;
+      if (src[card.id] && typeof src[card.id] === 'object') s = src[card.id];
+      else if (legacy && src[card.owner] && typeof src[card.owner] === 'object' && !inherited[card.owner]) {
+        inherited[card.owner] = true;
+        s = src[card.owner];
+      }
+      if (s) {
+        tgt.totalLimit = num(s.totalLimit);
+        tgt.monthLimit = num(s.monthLimit);
+        tgt.statementDay = clamp(num(s.statementDay) || tgt.statementDay, 1, 28);
+        tgt.startDay = clamp(num(s.startDay) || tgt.startDay, 1, 28);
+        tgt.priorUsed = num(s.priorUsed);
+      }
+    }
   }
   out.txns = Array.isArray(d.txns) ? d.txns.filter(validTxn).map(cleanTxn) : [];
   if (d.fund && typeof d.fund === 'object') {
@@ -176,31 +245,62 @@ function validTxn(t) {
   return num(t.amount) > 0;
 }
 var OWNER_ALIAS = { '제훈': 'jehun', '지원': 'jiwon', '부부': '부부', 'jehun': 'jehun', 'jiwon': 'jiwon' };
+
+/* 지출 범위: 부부 공동(couple) / 개인(personal) */
+function scopeOf(t) {
+  if (t.scope === 'personal' || t.scope === 'couple') return t.scope;
+  if (t.shared === true || t.owner === '부부') return 'couple';
+  return 'personal';
+}
 function cleanTxn(t) {
   var type = t.type;
-  var cats = type === 'expense' ? EXP_CATS : (type === 'income' ? INC_CATS : SAV_CATS);
-  var cat = cats.indexOf(t.cat) >= 0 ? t.cat : cats[0];
-  var person = OWNER_ALIAS[t.owner] || '부부';
-  var method = METHODS.indexOf(t.method) >= 0 ? t.method : (type === 'expense' ? '부부 체크카드' : '현금·이체');
+  var owner = OWNER_ALIAS[t.owner] || '부부';
+  var scope = scopeOf({ scope: t.scope, shared: t.shared, owner: owner });
+  if (type !== 'expense') scope = (owner === '부부') ? 'couple' : 'personal';
+
+  var method = LEGACY_METHOD[t.method] || t.method;
+  if (METHODS.indexOf(method) < 0) method = (type === 'expense') ? '부부체크' : CASH_NAME;
+
+  var cat, sub = '';
+  if (type === 'expense') {
+    if (scope === 'personal') {
+      cat = PERSONAL_CAT;
+      sub = PERSONAL_SUBS.indexOf(t.sub) >= 0 ? t.sub : '기타';
+    } else {
+      cat = EXP_CATS.indexOf(t.cat) >= 0 ? t.cat : EXP_CATS[0];
+      var subs = SUBCATS[cat] || [];
+      sub = subs.indexOf(t.sub) >= 0 ? t.sub : (subs[0] || '');
+    }
+  } else {
+    var cats = type === 'income' ? INC_CATS : SAV_CATS;
+    cat = cats.indexOf(t.cat) >= 0 ? t.cat : cats[0];
+  }
+
   return {
     id: String(t.id || uid()),
     date: String(t.date),
     type: type,
+    scope: scope,
     cat: cat,
+    sub: sub,
     amount: Math.round(num(t.amount)),
     method: method,
-    owner: person,
-    shared: t.shared === true || person === '부부',
+    owner: owner,
+    shared: scope === 'couple',
     memo: String(t.memo || '').slice(0, 80),
     created: t.created || null
   };
 }
 
 /* ---------------- 저장 ---------------- */
-function storeKey() { return 'jwon-budget-v1:' + ROOM; }
+function storeKey() { return 'jwon-budget-v2:' + ROOM; }
 function loadLocal() {
   var raw = null;
   try { raw = localStorage.getItem(storeKey()); } catch (e) { return null; }
+  if (!raw) {
+    /* 예전 버전(v1)의 이 기기 저장분이 있으면 그대로 이어 쓴다 */
+    try { raw = localStorage.getItem('jwon-budget-v1:' + ROOM); } catch (e) { raw = null; }
+  }
   if (!raw) return null;
   try { return JSON.parse(raw); } catch (e) { return null; }
 }
@@ -220,7 +320,7 @@ function touch() {
 }
 
 /* ---------------- 조회 도우미 ---------------- */
-function isShared(t) { return t.shared === true || t.owner === '부부'; }
+function isShared(t) { return scopeOf(t) === 'couple'; }
 function monthTxns(ym, list) {
   list = list || DB.txns;
   var out = [];
@@ -236,6 +336,23 @@ function sumCat(list, cat) {
   var s = 0;
   for (var i = 0; i < list.length; i++) if (list[i].type === 'expense' && list[i].cat === cat) s += list[i].amount;
   return s;
+}
+function sumSub(list, cat, sub) {
+  var s = 0;
+  for (var i = 0; i < list.length; i++) {
+    var t = list[i];
+    if (t.type === 'expense' && t.cat === cat && t.sub === sub) s += t.amount;
+  }
+  return s;
+}
+function subTotals(list, cat) {
+  var o = {};
+  (SUBCATS[cat] || []).forEach(function (s) { o[s] = 0; });
+  for (var i = 0; i < list.length; i++) {
+    var t = list[i];
+    if (t.type === 'expense' && t.cat === cat && o[t.sub] !== undefined) o[t.sub] += t.amount;
+  }
+  return o;
 }
 function sumByTypeCat(list, type) {
   var o = {};
@@ -269,32 +386,69 @@ function sortTxns(list) {
 }
 function matchesQuery(t, q) {
   if (!q) return true;
-  var s = (t.memo + ' ' + t.cat + ' ' + t.method + ' ' + TYPE_TXT[t.type]).toLowerCase();
+  var s = (t.memo + ' ' + t.cat + ' ' + t.sub + ' ' + t.method + ' ' + TYPE_TXT[t.type]).toLowerCase();
   return s.indexOf(q.toLowerCase()) >= 0;
 }
 
-/* 카드 사용액: 결제수단이 그 사람 신용카드인 지출 전부 (공동/개인 합산) */
-function cardUsage(person, list) {
-  var name = PEOPLE[person] + ' 신용카드';
+/* ---------------- 카드 도우미 ---------------- */
+function cardOf(method) { return CARD_BY_NAME[method] || null; }
+function cardCfg(cardId) { return DB.settings.cards[cardId] || null; }
+function creditCardsOf(person) {
+  return CARDS.filter(function (c) { return c.kind === 'credit' && c.owner === person; });
+}
+function checkCardsOf(person) {
+  return CARDS.filter(function (c) { return c.kind === 'check' && (c.owner === person || c.owner === '부부'); });
+}
+function firstCreditName(person) {
+  var a = creditCardsOf(person);
+  return a.length ? a[0].name : '부부체크';
+}
+function cardOwnerName(method) {
+  var c = CARD_BY_NAME[method];
+  return c ? c.owner : '';
+}
+
+/* 카드 사용액: 그 카드로 결제한 지출 전부 (공동/개인 합산) */
+function cardUsage(cardName, list) {
   var arr = list || DB.txns;
   var s = 0;
   for (var i = 0; i < arr.length; i++) {
     var t = arr[i];
-    if (t.type === 'expense' && t.method === name) s += t.amount;
+    if (t.type === 'expense' && t.method === cardName) s += t.amount;
   }
   return s;
 }
-function cardUsageAll(person) { return cardUsage(person, DB.txns); }
-function cardUsageCycle(person, refISO) {
-  var c = DB.settings.cards[person];
-  var r = cycleRange(c, refISO);
-  var name = PEOPLE[person] + ' 신용카드';
+function cardUsageAll(cardName) { return cardUsage(cardName, DB.txns); }
+function cardUsageMonth(cardName, ym) {
+  var s = 0;
+  var arr = monthTxns(ym);
+  for (var i = 0; i < arr.length; i++) {
+    var t = arr[i];
+    if (t.type === 'expense' && t.method === cardName) s += t.amount;
+  }
+  return s;
+}
+function cardUsageCycle(cardName, refISO) {
+  var c = CARD_BY_NAME[cardName];
+  var cfg = c ? cardCfg(c.id) : null;
+  if (!cfg) return { used: 0, range: null };
+  var r = cycleRange(cfg, refISO);
   var s = 0;
   for (var i = 0; i < DB.txns.length; i++) {
     var t = DB.txns[i];
-    if (t.type === 'expense' && t.method === name && inRange(t.date, r.start, r.end)) s += t.amount;
+    if (t.type === 'expense' && t.method === cardName && inRange(t.date, r.start, r.end)) s += t.amount;
   }
   return { used: s, range: r };
+}
+/* 카드의 공동 사용액 (월) */
+function cardSharedUsage(cardName, ym) {
+  var s = 0;
+  var arr = monthTxns(ym).filter(isShared);
+  for (var i = 0; i < arr.length; i++) {
+    var t = arr[i];
+    if (t.type === 'expense' && t.method === cardName) s += t.amount;
+  }
+  return s;
 }
 
 /* 메인/부부가 보는 공동 내역 */
@@ -303,27 +457,37 @@ function sharedTxns(ym) {
 }
 /* 개인 탭 내역: 그 사람이 기록했거나, 그 사람 카드로 결제한 것 */
 function personTxns(person, ym) {
-  var name = PEOPLE[person] + ' 신용카드';
   return monthTxns(ym).filter(function (t) {
-    return t.owner === person || t.method === name;
+    if (t.owner === person) return true;
+    return cardOwnerName(t.method) === person;
+  });
+}
+/* 그 사람의 개인지출(공동 제외) */
+function personalOnly(person, ym) {
+  return monthTxns(ym).filter(function (t) {
+    return t.type === 'expense' && !isShared(t) && t.owner === person;
   });
 }
 
 /* 월말 정산 */
 function settlement(ym) {
-  var list = sharedTxns(ym);
-  var out = { totalShared: sumOf(list, 'expense'), people: {}, transferTotal: 0 };
+  var list = monthTxns(ym);
+  var couple = list.filter(isShared);
+  var out = { totalShared: sumOf(couple, 'expense'), people: {}, transferTotal: 0 };
   ['jehun', 'jiwon'].forEach(function (p) {
-    var name = PEOPLE[p] + ' 신용카드';
-    var paidByCard = 0;      // 이 사람 카드로 결제한 공동 지출 → 공동통장에서 갚아줄 돈
-    var commonForPersonal = 0; // 공동 체크카드로 결제한 이 사람 개인 지출 → 이 사람이 공동통장에 넣을 돈
-    monthTxns(ym).forEach(function (t) {
-      if (t.type !== 'expense') return;
-      if (isShared(t) && t.method === name) paidByCard += t.amount;
-      if (!isShared(t) && t.owner === p && t.method === '부부 체크카드') commonForPersonal += t.amount;
+    var cards = [];
+    var paidByCard = 0;
+    creditCardsOf(p).forEach(function (c) {
+      var s = cardSharedUsage(c.name, ym);
+      cards.push({ id: c.id, name: c.name, shared: s });
+      paidByCard += s;
+    });
+    var commonForPersonal = 0; // 공동 체크카드로 결제한 이 사람 개인지출 → 이 사람이 공동통장에 넣을 돈
+    list.forEach(function (t) {
+      if (t.type === 'expense' && !isShared(t) && t.owner === p && t.method === '부부체크') commonForPersonal += t.amount;
     });
     var net = paidByCard - commonForPersonal;
-    out.people[p] = { paidByCard: paidByCard, commonForPersonal: commonForPersonal, net: net };
+    out.people[p] = { cards: cards, paidByCard: paidByCard, commonForPersonal: commonForPersonal, net: net };
     out.transferTotal += Math.max(0, net);
   });
   return out;
@@ -359,11 +523,11 @@ function csvEscape(v) {
   return s;
 }
 function buildCSV(list) {
-  var head = ['날짜', '구분', '분류', '결제수단', '공동/개인', '금액', '메모'];
+  var head = ['날짜', '구분', '중분류', '소분류', '결제수단', '공동/개인', '금액', '메모'];
   var lines = [head.map(csvEscape).join(',')];
   sortTxns(list).forEach(function (t) {
     lines.push([
-      t.date, TYPE_TXT[t.type], t.cat,
+      t.date, TYPE_TXT[t.type], t.cat, t.sub,
       t.type === 'expense' ? t.method : '',
       isShared(t) ? '공동' : '개인',
       t.amount, t.memo
@@ -376,46 +540,83 @@ function buildCSV(list) {
 function sampleDoc(ym) {
   var y = ym;
   var prev = shiftYM(ym, -1);
-  var rows = [
-    /* 지난달: 게이지 기준이 되는 전체 수입 + 고정비 */
-    ['03', 'income', '정기월급', 3200000, '현금·이체', '부부', '', '제훈 월급', prev],
-    ['03', 'income', '정기월급', 2400000, '현금·이체', '부부', '', '지원 월급', prev],
-    ['05', 'expense', '고정비', 780000, '부부 체크카드', '부부', '', '월세', prev],
-    ['05', 'expense', '고정비', 129000, '부부 체크카드', '부부', '', '통신비', prev],
-    ['08', 'expense', '고정비', 96000, '지원 신용카드', 'jiwon', 'shared', '넷플릭스·유튜브', prev],
-    ['12', 'expense', '고정비', 45000, '부부 체크카드', '부부', '', '전기·가스', prev],
-    /* 이번 달 */
-    ['03', 'income', '정기월급', 3200000, '현금·이체', '부부', '', '제훈 월급', y],
-    ['03', 'income', '정기월급', 2400000, '현금·이체', '부부', '', '지원 월급', y],
-    ['05', 'expense', '고정비', 780000, '부부 체크카드', '부부', '', '월세', y],
-    ['05', 'expense', '고정비', 129000, '부부 체크카드', '부부', '', '통신비', y],
-    ['08', 'expense', '고정비', 96000, '지원 신용카드', 'jiwon', 'shared', '넷플릭스·유튜브', y],
-    ['06', 'expense', '식비', 84500, '부부 체크카드', '부부', '', '이마트 장보기', y],
-    ['09', 'expense', '식비', 32000, '제훈 신용카드', 'jehun', 'shared', '배달 치킨', y],
-    ['12', 'expense', '식비', 18000, '현금·이체', '부부', '', '동탄역 김밥', y],
-    ['14', 'expense', '생활비', 54000, '지원 신용카드', 'jiwon', 'shared', '다이소·주방용품', y],
-    ['16', 'expense', '생활비', 21900, '부부 체크카드', '부부', '', '세탁세제', y],
-    ['18', 'expense', '교통비', 55000, '제훈 신용카드', 'jehun', 'shared', '주유', y],
-    ['19', 'expense', '교통비', 1250, '부부 체크카드', '부부', '', '버스', y],
-    ['20', 'expense', '육아', 129000, '지원 신용카드', 'jiwon', 'shared', '아기 기저귀', y],
-    ['21', 'expense', '육아', 39000, '부부 체크카드', '부부', '', '젖병 세정제', y],
-    ['22', 'expense', '기타', 21000, '제훈 신용카드', 'jehun', '', '제훈 취미', y],
-    ['23', 'expense', '기타', 12000, '부부 체크카드', '부부', '', '생필품', y],
-    ['05', 'saving', '적금', 500000, '현금·이체', '부부', '', '주택청약', y],
-    ['05', 'saving', '펀드', 300000, '현금·이체', '부부', '', '펀드 자동이체', y],
-    ['25', 'saving', '비상금', 200000, '현금·이체', '부부', '', '비상금 통장', y]
-  ];
-  var txns = rows.map(function (r, i) {
+  function row(day, type, scope, cat, sub, amount, method, owner, memo, month) {
     return cleanTxn({
-      id: 'sample' + i,
-      date: (r[8] || y) + '-' + r[0],
-      type: r[1], cat: r[2], amount: r[3], method: r[4], owner: r[5],
-      shared: r[6] === 'shared' || r[5] === '부부', memo: r[7],
-      created: new Date(Date.now() - (rows.length - i) * 1000).toISOString()
+      id: 'sample-' + (month || y) + '-' + day + '-' + cat + '-' + sub + '-' + amount,
+      date: (month || y) + '-' + day,
+      type: type, scope: scope, cat: cat, sub: sub,
+      amount: amount, method: method, owner: owner, memo: memo,
+      created: new Date().toISOString()
     });
-  });
+  }
+  var txns = [
+    /* 지난달: 게이지 기준이 되는 전체 수입 + 고정비 */
+    row('03', 'income', 'couple', '정기월급', '', 3200000, CASH_NAME, '부부', '제훈 월급', prev),
+    row('03', 'income', 'couple', '정기월급', '', 2400000, CASH_NAME, '부부', '지원 월급', prev),
+    row('05', 'expense', 'couple', '고정비', '대출금', 780000, '부부체크', '부부', '주택담보대출', prev),
+    row('05', 'expense', 'couple', '고정비', '통신', 129000, '지원 삼성신카', 'jiwon', '통신비', prev),
+    row('08', 'expense', 'couple', '고정비', '구독료', 21000, '지원 현대신카', 'jiwon', '넷플릭스', prev),
+
+    /* 이번 달 수입 */
+    row('03', 'income', 'couple', '정기월급', '', 3200000, CASH_NAME, '부부', '제훈 월급'),
+    row('03', 'income', 'couple', '정기월급', '', 2400000, CASH_NAME, '부부', '지원 월급'),
+
+    /* 고정비 */
+    row('05', 'expense', 'couple', '고정비', '대출금', 780000, '부부체크', '부부', '주택담보대출'),
+    row('05', 'expense', 'couple', '고정비', '관리비', 185000, '부부체크', '부부', '아파트 관리비'),
+    row('05', 'expense', 'couple', '고정비', '통신', 129000, '지원 삼성신카', 'jiwon', '통신비'),
+    row('08', 'expense', 'couple', '고정비', '구독료', 21000, '지원 현대신카', 'jiwon', '넷플릭스·유튜브'),
+    row('10', 'expense', 'couple', '고정비', '보험료', 96000, '제훈 국민신카', 'jehun', '실손보험'),
+
+    /* 식비 */
+    row('06', 'expense', 'couple', '식비', '장보기', 84500, '부부체크', '부부', '이마트 장보기'),
+    row('09', 'expense', 'couple', '식비', '배달', 32000, '지원 삼성신카', 'jiwon', '배달 치킨'),
+    row('12', 'expense', 'couple', '식비', '외식', 46000, '제훈 농협신카', 'jehun', '동탄 고기집'),
+    row('16', 'expense', 'couple', '식비', '카페·간식', 12800, CASH_NAME, '부부', '카페'),
+
+    /* 생활비 */
+    row('14', 'expense', 'couple', '생활비', '주방용품', 54000, '지원 현대신카', 'jiwon', '프라이팬'),
+    row('16', 'expense', 'couple', '생활비', '생활용품', 21900, '부부체크', '부부', '세탁세제'),
+
+    /* 교통비 */
+    row('18', 'expense', 'couple', '교통비', '코나 기름', 60000, '제훈 농협신카', 'jehun', '코나 주유'),
+    row('19', 'expense', 'couple', '교통비', '레이 기름', 55000, '지원 삼성신카', 'jiwon', '레이 주유'),
+    row('19', 'expense', 'couple', '교통비', '차량·교통 기타', 1250, '부부체크', '부부', '버스'),
+
+    /* 육아 */
+    row('20', 'expense', 'couple', '육아', '', 129000, '지원 현대신카', 'jiwon', '아기 기저귀'),
+    row('21', 'expense', 'couple', '육아', '', 39000, '부부체크', '부부', '젖병 세정제'),
+
+    /* 기타 */
+    row('11', 'expense', 'couple', '기타', '경조사비', 100000, '부부체크', '부부', '친구 결혼식'),
+    row('17', 'expense', 'couple', '기타', '병원비', 12000, CASH_NAME, '부부', '산부인과 수납'),
+    row('22', 'expense', 'couple', '기타', '미용', 35000, '지원 삼성신카', 'jiwon', '헤어'),
+    row('23', 'expense', 'couple', '기타', '그외', 12000, '제훈 용돈체크', 'jehun', '생필품'),
+
+    /* 개인지출 */
+    row('15', 'expense', 'personal', PERSONAL_CAT, '모임', 45000, '제훈 국민신카', 'jehun', '제훈 회식'),
+    row('21', 'expense', 'personal', PERSONAL_CAT, '취미·운동', 60000, '제훈 용돈체크', 'jehun', '테니스 레슨'),
+    row('13', 'expense', 'personal', PERSONAL_CAT, '쇼핑', 78000, '지원 현대신카', 'jiwon', '임부복'),
+    row('20', 'expense', 'personal', PERSONAL_CAT, '모임', 32000, '지원 삼성신카', 'jiwon', '친구 모임'),
+    row('24', 'expense', 'personal', PERSONAL_CAT, '기타', 15000, '부부체크', 'jiwon', '개인 생필품'),
+    row('27', 'expense', 'couple', '식비', '장보기', 45000, '지원 농협신카', 'jiwon', '이번 주 장보기'),
+    row('28', 'expense', 'couple', '식비', '카페·간식', 8500, '지원 현대신카', 'jiwon', '카페'),
+    row('28', 'expense', 'couple', '생활비', '생활용품', 32000, '지원 삼성신카', 'jiwon', '생필품'),
+
+    /* 저축 */
+    row('05', 'saving', 'couple', '적금', '', 500000, CASH_NAME, '부부', '주택청약'),
+    row('05', 'saving', 'couple', '펀드', '', 300000, CASH_NAME, '부부', '펀드 자동이체'),
+    row('25', 'saving', 'couple', '비상금', '', 200000, CASH_NAME, '부부', '비상금 통장')
+  ];
   var doc = defaultDoc();
   doc.txns = txns;
+  /* 카드 한도 예시 */
+  var cfg = doc.settings.cards;
+  cfg.jehun_nh.totalLimit = 5000000; cfg.jehun_nh.monthLimit = 1500000;
+  cfg.jehun_kb.totalLimit = 3000000; cfg.jehun_kb.monthLimit = 800000;
+  cfg.jiwon_nh.totalLimit = 3000000; cfg.jiwon_nh.monthLimit = 1000000;
+  cfg.jiwon_hyundai.totalLimit = 2000000; cfg.jiwon_hyundai.monthLimit = 700000;
+  cfg.jiwon_samsung.totalLimit = 4000000; cfg.jiwon_samsung.monthLimit = 1200000;
   doc.fund = {
     principal: 3000000,
     weeks: [

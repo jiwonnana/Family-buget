@@ -92,19 +92,37 @@ function openEditor(opts) {
     for (var i = 0; i < DB.txns.length; i++) if (DB.txns[i].id === opts.id) { t = DB.txns[i]; break; }
     if (!t) { toast('내역을 찾지 못했어요'); return; }
     ed = {
-      id: t.id, type: t.type, cat: t.cat, method: t.method, owner: t.owner,
-      shared: isShared(t), amount: t.amount, date: t.date, memo: t.memo
+      id: t.id, type: t.type, scope: scopeOf(t), cat: t.cat, sub: t.sub,
+      method: t.method, owner: t.owner, amount: t.amount, date: t.date, memo: t.memo
     };
   } else {
     var tab = opts.tab || UI.tab;
-    var owner = tab === 'jehun' ? 'jehun' : (tab === 'jiwon' ? 'jiwon' : '부부');
+    var personTab = (tab === 'jehun' || tab === 'jiwon');
     var type = opts.type || 'expense';
-    var cats = catsFor(type);
-    var cat = (opts.cat && cats.indexOf(opts.cat) >= 0) ? opts.cat : cats[0];
+    var owner = personTab ? tab : '부부';
+    var scope;
+    if (type !== 'expense') scope = (owner === '부부') ? 'couple' : 'personal';
+    else scope = (opts.split === 'personal') ? 'personal' : 'couple';
+    if (scope === 'personal' && owner === '부부') owner = UI.lastPerson || 'jiwon';
+
+    var method;
+    if (type !== 'expense') method = CASH_NAME;
+    else if (scope === 'personal' || personTab) method = firstCreditName(owner);
+    else method = '부부체크';
+
+    var cat = catsFor(type)[0], sub = '';
+    if (type === 'expense') {
+      if (scope === 'personal') {
+        cat = PERSONAL_CAT;
+        sub = (opts.sub && PERSONAL_SUBS.indexOf(opts.sub) >= 0) ? opts.sub : PERSONAL_SUBS[0];
+      } else {
+        cat = (opts.cat && EXP_CATS.indexOf(opts.cat) >= 0) ? opts.cat : EXP_CATS[0];
+        var subs = SUBCATS[cat] || [];
+        sub = (opts.sub && subs.indexOf(opts.sub) >= 0) ? opts.sub : (subs[0] || '');
+      }
+    }
     ed = {
-      id: null, type: type, cat: cat,
-      method: owner === 'jehun' ? '제훈 신용카드' : (owner === 'jiwon' ? '지원 신용카드' : '부부 체크카드'),
-      owner: owner, shared: owner === '부부' ? true : (opts.split === 'shared'),
+      id: null, type: type, scope: scope, cat: cat, sub: sub, method: method, owner: owner,
       amount: 0,
       date: opts.date || (UI.ym === thisYM() ? todayISO() : isoOnDay(UI.ym, Math.min(Number(todayISO().slice(8, 10)), daysInMonth(UI.ym)))),
       memo: '',
@@ -113,15 +131,47 @@ function openEditor(opts) {
   }
   renderEditor();
 }
+
+function creditNote(method) {
+  var c = CARD_BY_NAME[method];
+  if (!c) return '';
+  var cfg = cardCfg(c.id);
+  if (!cfg) return '';
+  var cyc = cardUsageCycle(method);
+  var s = '이번 주기 ' + comma(cyc.used) + '원' + (num(cfg.monthLimit) > 0 ? ' / ' + comma(cfg.monthLimit) + '원' : ' · 한도 미설정');
+  return '<div class="subnote">' + esc(method) + ' · ' + s + (cyc.range ? ' (' + md(cyc.range.start) + '~' + md(cyc.range.end) + ')' : '') + '</div>';
+}
+function subChipRow(label, subs) {
+  return '<div class="fld"><div class="lab">' + label + '</div><div class="chips">' +
+    subs.map(function (s) {
+      return '<button class="chip schip' + (ed.sub === s ? ' on' : '') + '" data-act="ed-sub" data-v="' + esc(s) + '">' + esc(s) + '</button>';
+    }).join('') + '</div></div>';
+}
+function switchScope(v) {
+  if (v === 'personal') {
+    if (ed.owner === '부부' || !ed.owner) ed.owner = UI.lastPerson || 'jiwon';
+    ed.cat = PERSONAL_CAT;
+    ed.sub = PERSONAL_SUBS[0];
+    var co = cardOwnerName(ed.method);
+    if (co !== ed.owner) ed.method = firstCreditName(ed.owner);
+  } else {
+    ed.cat = EXP_CATS[0];
+    ed.sub = (SUBCATS[EXP_CATS[0]] || [])[0] || '';
+    ed.method = (ed.owner === '부부') ? '부부체크' : firstCreditName(ed.owner);
+  }
+  ed.scope = v;
+}
+
 function renderEditor() {
   var type = ed.type;
-  var cats = catsFor(type);
-  var title = ed.id ? '내역 수정' : (type === 'expense' ? '지출 입력' : (type === 'income' ? '입금 입력' : '저축 입력'));
+  var isExp = type === 'expense';
+  var personal = isExp && ed.scope === 'personal';
+  var title = ed.id ? '내역 수정' : (isExp ? '지출 입력' : (type === 'income' ? '입금 입력' : '저축 입력'));
   var h = '';
   h += '<div class="sheethead"><h2>' + title + '</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>';
   h += '<div class="sheetbody">';
   h += '<div class="seg big">' +
-    '<button data-act="ed-type" data-v="expense" class="' + (type === 'expense' ? 'on' : '') + '">지출</button>' +
+    '<button data-act="ed-type" data-v="expense" class="' + (isExp ? 'on' : '') + '">지출</button>' +
     '<button data-act="ed-type" data-v="income" class="' + (type === 'income' ? 'on' : '') + '">입금</button>' +
     '<button data-act="ed-type" data-v="saving" class="' + (type === 'saving' ? 'on' : '') + '">저축</button>' +
   '</div>';
@@ -135,27 +185,52 @@ function renderEditor() {
     '<button data-act="amt-add" data-v="100000">+10만</button>' +
     '<button class="clr" data-act="amt-clear">지우기</button></div>';
 
-  h += '<div class="fld"><div class="lab">' + (type === 'expense' ? '중분류' : '분류') + '</div><div class="chips">' +
-    cats.map(function (c) {
-      var ic = type === 'expense' ? CAT_ICON[c] : (type === 'income' ? INC_ICON[c] : SAV_ICON[c]);
-      return '<button class="chip' + (ed.cat === c ? ' on' : '') + '" data-act="ed-cat" data-v="' + esc(c) + '">' + ic + ' ' + esc(c) + '</button>';
-    }).join('') + '</div></div>';
+  if (isExp) {
+    /* 1) 부부 공동 / 개인지출 */
+    h += '<div class="fld"><div class="lab">지출 구분</div><div class="seg2 scope2">' +
+      '<button data-act="ed-scope" data-v="couple" class="' + (!personal ? 'on' : '') + '">🤝 부부 공동</button>' +
+      '<button data-act="ed-scope" data-v="personal" class="' + (personal ? 'on' : '') + '">🙋 개인지출</button>' +
+    '</div></div>';
 
-  if (type === 'expense') {
-    h += '<div class="fld"><div class="lab">결제수단</div><div class="chips">' +
-      METHODS.map(function (m, i) {
-        return '<button class="chip m' + i + (ed.method === m ? ' on' : '') + '" data-act="ed-method" data-v="' + esc(m) + '">' + esc(m) + '</button>';
-      }).join('') + '</div></div>';
-  }
+    if (personal) {
+      h += '<div class="fld"><div class="lab">누구 개인지출인가요?</div><div class="chips">' +
+        ['jehun', 'jiwon'].map(function (p) {
+          return '<button class="chip pk-' + p + (ed.owner === p ? ' on' : '') + '" data-act="ed-owner" data-v="' + p + '">' + PEOPLE[p] + '</button>';
+        }).join('') + '</div></div>';
+      h += '<div class="fld"><div class="lab">중분류</div><div class="chips"><span class="chip on fixed">🙋 개인지출</span></div></div>';
+      h += subChipRow('소분류', PERSONAL_SUBS);
+    } else {
+      h += '<div class="fld"><div class="lab">중분류</div><div class="chips">' +
+        EXP_CATS.map(function (c) {
+          return '<button class="chip' + (ed.cat === c ? ' on' : '') + '" data-act="ed-cat" data-v="' + esc(c) + '">' + CAT_ICON[c] + ' ' + esc(c) + '</button>';
+        }).join('') + '</div></div>';
+      var subs = SUBCATS[ed.cat] || [];
+      if (subs.length) h += subChipRow('소분류', subs);
+      else h += '<div class="subnote">‘육아’는 소분류 없이 바로 저장돼요</div>';
+    }
 
-  if (ed.owner !== '부부') {
-    h += '<div class="fld"><div class="lab">누구 지출인가요? <span class="sub">공동이면 부부 탭에도 함께 보여요</span></div>' +
-      '<div class="seg2">' +
-        '<button data-act="ed-split" data-v="personal" class="' + (!ed.shared ? 'on' : '') + '">🙋 ' + PEOPLE[ed.owner] + ' 개인</button>' +
-        '<button data-act="ed-split" data-v="shared" class="' + (ed.shared ? 'on' : '') + '">🤝 부부 공동</button>' +
-      '</div></div>';
+    /* 2) 결제수단 — 실제 카드 */
+    h += '<div class="fld"><div class="lab">결제수단</div><div class="chips pchips">' +
+      METHODS.map(function (m) {
+        var c = CARD_BY_NAME[m];
+        var ok = (c.owner === 'jehun' || c.owner === 'jiwon') ? c.owner : (c.owner === '부부' ? 'couple' : 'none');
+        return '<button class="chip mchip own-' + ok + (ed.method === m ? ' on' : '') + '" data-act="ed-method" data-v="' + esc(m) + '">' + esc(m) + '</button>';
+      }).join('') + '</div>' +
+      (ed.method && CARD_BY_NAME[ed.method] && CARD_BY_NAME[ed.method].kind === 'credit' ? creditNote(ed.method) : '') + '</div>';
+
+    h += '<div class="note">' + (personal
+      ? '개인지출은 <b>메인 게이지에 들어가지 않고</b> ' + PEOPLE[ed.owner] + ' 탭에만 쌓여요.'
+      : '공동 지출은 <b>메인·부부 탭</b>에 반영되고, 본인 신용카드로 결제하면 그 카드 한도에도 함께 잡혀요.') + '</div>';
   } else {
-    h += '<div class="note">부부 공동 내역으로 저장돼요. 제훈·지원 카드로 결제했다면 결제수단을 바꿔 주세요 — 그 카드 한도에도 함께 잡혀요.</div>';
+    var cats = catsFor(type);
+    h += '<div class="fld"><div class="lab">분류</div><div class="chips">' +
+      cats.map(function (c) {
+        var ic = type === 'income' ? INC_ICON[c] : SAV_ICON[c];
+        return '<button class="chip' + (ed.cat === c ? ' on' : '') + '" data-act="ed-cat" data-v="' + esc(c) + '">' + ic + ' ' + esc(c) + '</button>';
+      }).join('') + '</div></div>';
+    if (ed.owner !== '부부') {
+      h += '<div class="note">' + PEOPLE[ed.owner] + ' 개인 내역으로 저장돼요.</div>';
+    }
   }
 
   h += '<div class="io2" style="margin-top:12px">' +
@@ -192,11 +267,16 @@ function saveEditor() {
     return;
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ed.date)) { document.getElementById('edMsg').textContent = '날짜를 확인해 주세요'; return; }
+  var owner = ed.owner;
+  if (ed.type === 'expense' && ed.scope === 'couple') {
+    var co = cardOwnerName(ed.method);
+    owner = (co === 'jehun' || co === 'jiwon') ? co : '부부';
+  }
   var rec = cleanTxn({
-    id: ed.id || uid(), date: ed.date, type: ed.type, cat: ed.cat, amount: ed.amount,
-    method: ed.type === 'expense' ? ed.method : '현금·이체',
-    owner: ed.owner, shared: ed.owner === '부부' ? true : ed.shared,
-    memo: ed.memo, created: new Date().toISOString()
+    id: ed.id || uid(), date: ed.date, type: ed.type, scope: ed.scope, cat: ed.cat, sub: ed.sub,
+    amount: ed.amount,
+    method: ed.type === 'expense' ? ed.method : CASH_NAME,
+    owner: owner, memo: ed.memo, created: new Date().toISOString()
   });
   if (ed.id) {
     for (var i = 0; i < DB.txns.length; i++) if (DB.txns[i].id === ed.id) { DB.txns[i] = rec; break; }
@@ -236,14 +316,19 @@ function openSettings(opts) {
     '<div class="sethelp">맨 위 게이지는 기본으로 <b>전달 전체 수입</b>을 기준으로 해요. 전달 수입이 0원일 때만 아래 임시 기준 예산이 쓰이고(0원이면 사용 안 함), 중분류 예산은 분류별 게이지에 쓰여요.</div></div>';
 
   ['jehun', 'jiwon'].forEach(function (p) {
-    var c = DB.settings.cards[p];
-    h += '<div class="setsec"><h3>💳 ' + PEOPLE[p] + ' 신용카드</h3><div class="setgrid">' +
-      '<label class="field"><span>총 한도</span><input id="st-' + p + '-total" inputmode="numeric" value="' + comma(c.totalLimit) + '"></label>' +
-      '<label class="field"><span>월 목표 한도</span><input id="st-' + p + '-month" inputmode="numeric" value="' + comma(c.monthLimit) + '"></label>' +
-      '<label class="field"><span>결제일 (1~28)</span><input id="st-' + p + '-stmt" inputmode="numeric" value="' + c.statementDay + '"></label>' +
-      '<label class="field"><span>이용기간 시작일 (1~28)</span><input id="st-' + p + '-start" inputmode="numeric" value="' + c.startDay + '"></label>' +
-      '<label class="field full"><span>기존 누적 사용액 (앱 시작 전)</span><input id="st-' + p + '-prior" inputmode="numeric" value="' + comma(c.priorUsed) + '"></label>' +
-    '</div><div class="sethelp">예: 결제일 14일 · 시작일 15일 → 매달 15일~다음달 14일 사용분이 ②번 게이지에 잡혀요.</div></div>';
+    var ccs = creditCardsOf(p);
+    h += '<div class="setsec"><h3>💳 ' + PEOPLE[p] + ' 신용카드 ' + ccs.length + '장</h3>';
+    ccs.forEach(function (c) {
+      var cfg = DB.settings.cards[c.id] || defaultCardCfg(c);
+      h += '<div class="cardset"><div class="csh">' + esc(c.name) + '</div><div class="setgrid">' +
+        '<label class="field"><span>총 이용한도</span><input id="st-' + c.id + '-total" inputmode="numeric" value="' + comma(cfg.totalLimit) + '"></label>' +
+        '<label class="field"><span>월 목표 한도</span><input id="st-' + c.id + '-month" inputmode="numeric" value="' + comma(cfg.monthLimit) + '"></label>' +
+        '<label class="field"><span>결제일 (1~28)</span><input id="st-' + c.id + '-stmt" inputmode="numeric" value="' + cfg.statementDay + '"></label>' +
+        '<label class="field"><span>이용기간 시작일 (1~28)</span><input id="st-' + c.id + '-start" inputmode="numeric" value="' + cfg.startDay + '"></label>' +
+        '<label class="field full"><span>기존 누적 사용액 (앱 시작 전)</span><input id="st-' + c.id + '-prior" inputmode="numeric" value="' + comma(cfg.priorUsed) + '"></label>' +
+      '</div></div>';
+    });
+    h += '<div class="sethelp">예: 결제일 14일 · 시작일 15일 → 매달 15일~다음달 14일 사용분이 ②번 게이지에 잡혀요.</div></div>';
   });
 
   h += '<div class="setsec"><h3>📈 펀드</h3><label class="field"><span>펀드 원금</span><input id="st-principal" inputmode="numeric" value="' + comma(DB.fund.principal) + '"></label>' +
@@ -284,12 +369,14 @@ function saveSettings() {
   b.fallback = gv('st-fallback');
   EXP_CATS.forEach(function (c) { b.cats[c] = gv('st-cat-' + c); });
   ['jehun', 'jiwon'].forEach(function (p) {
-    var c = DB.settings.cards[p];
-    c.totalLimit = gv('st-' + p + '-total');
-    c.monthLimit = gv('st-' + p + '-month');
-    c.statementDay = clamp(gv('st-' + p + '-stmt') || 14, 1, 28);
-    c.startDay = clamp(gv('st-' + p + '-start') || ((c.statementDay % 28) + 1), 1, 28);
-    c.priorUsed = gv('st-' + p + '-prior');
+    creditCardsOf(p).forEach(function (c) {
+      var cfg = DB.settings.cards[c.id] || (DB.settings.cards[c.id] = defaultCardCfg(c));
+      cfg.totalLimit = gv('st-' + c.id + '-total');
+      cfg.monthLimit = gv('st-' + c.id + '-month');
+      cfg.statementDay = clamp(gv('st-' + c.id + '-stmt') || cfg.statementDay || 14, 1, 28);
+      cfg.startDay = clamp(gv('st-' + c.id + '-start') || ((cfg.statementDay % 28) + 1), 1, 28);
+      cfg.priorUsed = gv('st-' + c.id + '-prior');
+    });
   });
   DB.fund.principal = gv('st-principal');
   closeSheet();
@@ -395,8 +482,10 @@ function settlementText() {
   ['jehun', 'jiwon'].forEach(function (p) {
     var d = st.people[p];
     lines.push('· ' + PEOPLE[p] + ': ' + (d.net >= 0 ? '받을 ' : '넣을 ') + comma(Math.abs(d.net)) + '원');
-    lines.push('   (' + PEOPLE[p] + ' 카드 공동지출 ' + comma(d.paidByCard) + '원' +
-      (d.commonForPersonal ? ' / 공동카드로 결제한 개인지출 ' + comma(d.commonForPersonal) + '원' : '') + ')');
+    d.cards.forEach(function (c) {
+      if (c.shared) lines.push('   ' + c.name + ' 공동 ' + comma(c.shared) + '원');
+    });
+    if (d.commonForPersonal) lines.push('   (공동체크로 결제한 ' + PEOPLE[p] + ' 개인지출 ' + comma(d.commonForPersonal) + '원 차감)');
   });
   lines.push('· 공동 지출 합계 ' + comma(st.totalShared) + '원');
   lines.push('· 부부 공동통장에서 나갈 카드값 ' + comma(st.people.jehun.paidByCard + st.people.jiwon.paidByCard) + '원');
@@ -433,8 +522,8 @@ function loadFixedCosts() {
   confirmDlg('고정비 불러오기', ymShort(prev) + ' 고정비 ' + toAdd.length + '건을 ' + ymShort(UI.ym) + '에 넣을까요?\n같은 날짜로 맞춰서 넣어요.', '불러오기', function () {
     toAdd.forEach(function (t) {
       DB.txns.push(cleanTxn({
-        id: uid(), date: isoOnDay(UI.ym, Number(t.date.slice(8, 10))), type: 'expense', cat: '고정비',
-        amount: t.amount, method: t.method, owner: t.owner, shared: isShared(t), memo: t.memo,
+        id: uid(), date: isoOnDay(UI.ym, Number(t.date.slice(8, 10))), type: 'expense', scope: 'couple',
+        cat: '고정비', sub: t.sub, amount: t.amount, method: t.method, owner: t.owner, memo: t.memo,
         created: new Date().toISOString()
       }));
     });
@@ -486,6 +575,7 @@ document.addEventListener('click', function (e) {
 
   if (act === 'tab') {
     UI.tab = el.getAttribute('data-tab');
+    if (UI.tab === 'jehun' || UI.tab === 'jiwon') UI.lastPerson = UI.tab;
     UI.filter = 'all';
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -522,7 +612,7 @@ document.addEventListener('click', function (e) {
     render();
     return;
   }
-  if (act === 'quick-add') { openEditor({ tab: 'main', type: 'expense' }); return; }
+  if (act === 'quick-add') { openEditor({ tab: UI.tab, type: 'expense' }); return; }
   if (act === 'prev-income') {
     var pv = shiftYM(UI.ym, -1);
     openEditor({ tab: 'couple', type: 'income', date: pv + '-01', keepView: true });
@@ -568,15 +658,61 @@ document.addEventListener('click', function (e) {
   if (act === 'ed-type') {
     readEditorFields();
     var nt = el.getAttribute('data-v');
-    if (nt !== ed.type) { ed.type = nt; ed.cat = catsFor(nt)[0]; }
-    if (nt !== 'expense') ed.method = '현금·이체';
-    else if (ed.method === '현금·이체') ed.method = ed.owner === 'jehun' ? '제훈 신용카드' : (ed.owner === 'jiwon' ? '지원 신용카드' : '부부 체크카드');
+    if (nt !== ed.type) {
+      ed.type = nt;
+      if (nt === 'expense') {
+        if (ed.owner === '부부') ed.scope = 'couple';
+        ed.cat = (ed.scope === 'personal') ? PERSONAL_CAT : EXP_CATS[0];
+        ed.sub = (ed.scope === 'personal') ? PERSONAL_SUBS[0] : ((SUBCATS[ed.cat] || [])[0] || '');
+        ed.method = (ed.owner === '부부') ? '부부체크' : firstCreditName(ed.owner);
+      } else {
+        ed.scope = (ed.owner === '부부') ? 'couple' : 'personal';
+        ed.cat = catsFor(nt)[0];
+        ed.sub = '';
+        ed.method = CASH_NAME;
+      }
+    }
     renderEditor();
     return;
   }
-  if (act === 'ed-cat') { readEditorFields(); ed.cat = el.getAttribute('data-v'); renderEditor(); return; }
-  if (act === 'ed-method') { readEditorFields(); ed.method = el.getAttribute('data-v'); renderEditor(); return; }
-  if (act === 'ed-split') { readEditorFields(); ed.shared = el.getAttribute('data-v') === 'shared'; renderEditor(); return; }
+  if (act === 'ed-scope') {
+    readEditorFields();
+    var sv = el.getAttribute('data-v');
+    if (sv !== ed.scope) switchScope(sv);
+    renderEditor();
+    return;
+  }
+  if (act === 'ed-owner') {
+    readEditorFields();
+    ed.owner = el.getAttribute('data-v');
+    UI.lastPerson = ed.owner;
+    var co = cardOwnerName(ed.method);
+    if (co && co !== ed.owner && co !== '부부') ed.method = firstCreditName(ed.owner);
+    renderEditor();
+    return;
+  }
+  if (act === 'ed-cat') {
+    readEditorFields();
+    var nc = el.getAttribute('data-v');
+    if (nc !== ed.cat) {
+      ed.cat = nc;
+      ed.sub = (SUBCATS[nc] || [])[0] || '';
+    }
+    renderEditor();
+    return;
+  }
+  if (act === 'ed-sub') { readEditorFields(); ed.sub = el.getAttribute('data-v'); renderEditor(); return; }
+  if (act === 'ed-method') {
+    readEditorFields();
+    ed.method = el.getAttribute('data-v');
+    var mo = cardOwnerName(ed.method);
+    if (ed.scope === 'personal' && (mo === 'jehun' || mo === 'jiwon') && mo !== ed.owner) {
+      ed.owner = mo;
+      UI.lastPerson = mo;
+    }
+    renderEditor();
+    return;
+  }
   if (act === 'amt-add') { readEditorFields(); ed.amount = (ed.amount || 0) + num(el.getAttribute('data-v')); renderEditor(); return; }
   if (act === 'amt-clear') { readEditorFields(); ed.amount = 0; renderEditor(); return; }
   if (act === 'ed-save') { saveEditor(); return; }

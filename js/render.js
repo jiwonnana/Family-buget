@@ -9,7 +9,7 @@ var UI = {
   q: '',
   open: {},
   filter: 'all',
-  split: 'personal',
+  lastPerson: 'jiwon',
   gauge: 'prev',
   mpy: Number(thisYM().slice(0, 4))
 };
@@ -26,14 +26,20 @@ function shortWon(n) {
   return comma(n);
 }
 
+/* ---------------- 뱃지 ---------------- */
 function catBadge(t) {
   var c = t.type === 'expense' ? CAT_COLOR[t.cat] : (t.type === 'income' ? INC_COLOR : SAV_COLOR);
   var ic = t.type === 'expense' ? (CAT_ICON[t.cat] || '•') : (t.type === 'income' ? (INC_ICON[t.cat] || '•') : (SAV_ICON[t.cat] || '•'));
   return '<span class="pay" style="background:' + c[0] + '33;color:' + c[1] + ';border-color:' + c[0] + '88">' + ic + ' ' + esc(t.cat) + '</span>';
 }
+function subBadge(t) {
+  if (t.type !== 'expense' || !t.sub) return '';
+  var c = t.scope === 'personal' ? (PERSONAL_COLOR[t.sub] || CAT_COLOR[PERSONAL_CAT]) : (CAT_COLOR[t.cat] || CAT_COLOR[PERSONAL_CAT]);
+  return '<span class="pay sbb" style="background:' + c[0] + '22;color:' + c[1] + ';border-color:' + c[0] + '66">' + esc(t.sub) + '</span>';
+}
 function payBadge(method) {
   var i = METHODS.indexOf(method);
-  if (i < 0) i = 3;
+  if (i < 0) i = METHODS.length - 1;
   return '<span class="pay p' + i + '">' + esc(method) + '</span>';
 }
 
@@ -42,13 +48,15 @@ function txRow(t, opts) {
   var sign = t.type === 'expense' ? '−' : (t.type === 'income' ? '+' : '−');
   var cls = t.type;
   var meta = md(t.date);
-  if (t.type === 'expense') meta += ' · ' + payBadge(t.method);
   var sh = isShared(t) ? '<span class="shb">공동</span>' : '<span class="pb">개인</span>';
   var memo = t.memo ? esc(t.memo) : '메모 없음';
+  var card = t.type === 'expense' ? payBadge(t.method) : '';
   return '<button class="txn" data-act="edit" data-id="' + esc(t.id) + '">' +
     '<div class="tl">' +
-      '<div class="tcat">' + catBadge(t) + '<span class="memo' + (t.memo ? '' : ' none') + '">' + memo + '</span></div>' +
-      '<div class="tmeta">' + meta + ' · ' + sh + (opts.showOwner && t.owner !== '부부' ? ' · ' + esc(PEOPLE[t.owner] || '') : '') + '</div>' +
+      '<div class="tcat">' + catBadge(t) + subBadge(t) +
+        '<span class="memo' + (t.memo ? '' : ' none') + '">' + memo + '</span></div>' +
+      '<div class="tmeta">' + meta + (card ? ' · ' + card : '') + ' · ' + sh +
+        (opts.showOwner && t.owner !== '부부' ? ' · ' + esc(PEOPLE[t.owner] || '') : '') + '</div>' +
     '</div>' +
     '<div class="tamt ' + cls + '">' + sign + comma(t.amount) + '원</div>' +
   '</button>';
@@ -85,6 +93,37 @@ function renderChrome() {
 function searchBanner(n, scope) {
   return '<div class="srchline">🔍 <b>' + esc(UI.q) + '</b> 검색 결과 ' + n + '건 <span style="color:#B6A9A0">· ' + esc(scope) + '</span>' +
     '<button data-act="search-clear">지우기</button></div>';
+}
+
+/* ---------------- 공통 조각 ---------------- */
+function miniGauge(label, used, limit) {
+  var r = limit > 0 ? (used / limit) * 100 : 0;
+  var cls = r >= 100 ? 'crit' : (r >= 80 ? 'warn' : '');
+  var h = '<div class="mg"><div class="mgl"><span class="k">' + esc(label) + '</span>';
+  if (limit > 0) {
+    h += '<b>' + comma(used) + '</b><i>/ ' + comma(limit) + '</i><em class="' + cls + '">' + pct(r) + '</em>';
+  } else {
+    h += '<b>' + comma(used) + '</b><i>한도 미설정</i><em class="none">—</em>';
+  }
+  h += '</div><div class="mtrack"><div class="mfill ' + cls + '" style="width:' + clamp(r, 0, 100) + '%"></div></div></div>';
+  return h;
+}
+
+function subRows(list, cat, colorFor) {
+  var subs = SUBCATS[cat] || [];
+  if (!subs.length) return '';
+  var totals = subTotals(list, cat);
+  var sum = 0;
+  subs.forEach(function (s) { sum += totals[s] || 0; });
+  return '<div class="sublist">' + subs.map(function (s) {
+    var v = totals[s] || 0;
+    var share = sum > 0 ? (v / sum) * 100 : 0;
+    var col = colorFor ? colorFor(s) : (CAT_COLOR[cat] || CAT_COLOR[PERSONAL_CAT]);
+    return '<div class="subrow' + (v ? '' : ' zero') + '">' +
+      '<span class="sn">' + esc(s) + '</span>' +
+      '<span class="sb"><i style="width:' + clamp(share, 0, 100) + '%;background:linear-gradient(90deg,' + col[0] + ',' + col[1] + ')"></i></span>' +
+      '<b>' + comma(v) + '</b></div>';
+  }).join('') + '</div>';
 }
 
 /* ---------------- 메인 ---------------- */
@@ -158,7 +197,7 @@ function viewMain() {
       '<div class="fitem exp">− 지출<b>' + comma(exp) + '</b></div>' +
       '<div class="fitem sav">− 저축<b>' + comma(sav) + '</b></div>' +
     '</div>';
-  html += '<div class="hint" style="margin:6px 0 0">입금 − 지출 − 저축 = 여유자금 (부부 공동 기준)</div>';
+  html += '<div class="hint" style="margin:6px 0 0">입금 − 지출 − 저축 = 여유자금 (부부 공동 기준 · 개인지출 제외)</div>';
   html += '</div></section>';
 
   /* 간편 입력 */
@@ -183,9 +222,9 @@ function viewMain() {
       '<button class="p1" data-act="quick-add">➕ 첫 지출 기록</button><button class="p2" data-act="sample">예시로 둘러보기</button>') + '</div>';
   }
 
-  /* 중분류 게이지 (순서 고정) */
+  /* 중분류 게이지 (부부 공동 · 순서 고정) */
   html += '<section class="sec"><div class="sechead"><span class="dot"></span><span class="t">분류별 지출</span>' +
-    '<span class="c">합계 <b>' + comma(exp) + '원</b></span></div>';
+    '<span class="c">부부 공동 · 합계 <b>' + comma(exp) + '원</b></span></div>';
   EXP_CATS.forEach(function (cat) {
     var spent = sumCat(sh, cat);
     var bud = num(b.cats[cat]);
@@ -193,12 +232,14 @@ function viewMain() {
     var cc = r >= 100 ? 'crit' : (r >= 80 ? 'warn' : '');
     var col = CAT_COLOR[cat];
     var isOpen = !!UI.open[cat];
+    var subs = SUBCATS[cat] || [];
     html += '<div class="catblock' + (isOpen ? ' open' : '') + '">';
     html += '<button class="catbtn" data-act="toggle-cat" data-cat="' + esc(cat) + '">' +
       '<span class="ic" style="background:' + col[0] + '40;color:' + col[1] + '">' + CAT_ICON[cat] + '</span>' +
       '<span class="nm">' + esc(cat) + '</span>' +
+      (subs.length ? '<span class="nsub">' + subs.length + '개</span>' : '') +
       '<span class="num"><b>' + comma(spent) + '</b>원' + (bud > 0 ? ' / ' + comma(bud) : '') + '</span>' +
-      '<span class="chev">▶</span></button>';
+      '<span class="chev">' + (isOpen ? '▲' : '▼') + '</span></button>';
     html += '<div class="catbar"><div class="track"><div class="fill" style="width:' + (bud > 0 ? clamp(r, 0, 100) : 0) + '%;background:linear-gradient(90deg,' + col[0] + ',' + col[1] + ')"></div></div>' +
       '<div class="catnote"><span>' + (bud > 0 ? pct(r) + (r >= 100 ? ' · 초과 ' + comma(spent - bud) + '원' : ' · 남은 ' + comma(bud - spent) + '원') : '예산 미설정') + '</span>' +
       '<span>' + (exp > 0 ? '지출의 ' + pct((spent / exp) * 100) : '') + '</span></div></div>';
@@ -207,9 +248,12 @@ function viewMain() {
       var rows = sh.filter(function (t) { return t.type === 'expense' && t.cat === cat; });
       var msums = activeMethods(sh, cat);
       html += '<div class="catd">';
+      if (subs.length) {
+        html += '<div class="labline">소분류</div>' + subRows(sh, cat);
+      }
       if (msums.length) {
-        html += '<div class="msums">' + msums.map(function (x) {
-          var i = METHODS.indexOf(x.m); if (i < 0) i = 3;
+        html += '<div class="labline">결제수단</div><div class="msums">' + msums.map(function (x) {
+          var i = METHODS.indexOf(x.m); if (i < 0) i = METHODS.length - 1;
           return '<span class="pay p' + i + '" style="font-size:10px;padding:3px 8px">' + esc(x.m) + ' ' + comma(x.v) + '원</span>';
         }).join('') + '</div>';
       }
@@ -262,7 +306,7 @@ function viewMain() {
       '</div></div></section>';
   }
 
-  html += '<p class="hint">중분류를 누르면 결제수단별 합계와 세부 내역이 펼쳐져요. 금액을 누르면 수정할 수 있어요.</p>';
+  html += '<p class="hint">중분류를 누르면 <b>소분류 소계 · 결제수단별 합계 · 내역</b>이 펼쳐져요. 금액을 누르면 수정할 수 있어요. 개인지출은 이 게이지에 들어가지 않아요.</p>';
   return html;
 }
 
@@ -276,16 +320,22 @@ function viewCouple() {
 
   html += '<section class="settle">' +
     '<h3>🤝 월말 카드값 정산<span class="ym">' + ymLabel(ym) + '</span></h3>' +
-    '<div class="lead">부부 공동통장에서 각자 카드값으로 돌려줄 금액이에요.</div>';
+    '<div class="lead">부부 공동통장에서 각자 신용카드값으로 돌려줄 금액이에요.</div>';
 
   ['jehun', 'jiwon'].forEach(function (p) {
     var d = st.people[p];
     var neg = d.commonForPersonal > 0;
     html += '<div class="person"><div class="ptop"><span class="pdot" style="background:' + PERSON_COLOR[PEOPLE[p]] + '"></span>' + PEOPLE[p] +
-      '<span class="pflow' + (d.net < 0 ? ' neg' : '') + '">' + (d.net >= 0 ? '받을 금액 ' : '넣을 금액 ') + comma(Math.abs(d.net)) + '원</span></div>' +
-      '<div class="prow">' + PEOPLE[p] + ' 카드로 결제한 공동지출<b>+' + comma(d.paidByCard) + '원</b></div>' +
-      (neg ? '<div class="prow">공동 체크카드로 결제한 ' + PEOPLE[p] + ' 개인지출<b>−' + comma(d.commonForPersonal) + '원</b></div>' : '') +
-    '</div>';
+      '<span class="pflow' + (d.net < 0 ? ' neg' : '') + '">' + (d.net >= 0 ? '받을 금액 ' : '넣을 금액 ') + comma(Math.abs(d.net)) + '원</span></div>';
+    d.cards.forEach(function (c) {
+      var short = c.name.replace(PEOPLE[p] + ' ', '');
+      html += '<div class="prow' + (c.shared ? '' : ' zero') + '"><span class="cn">' + esc(short) + ' 공동</span><b>' + comma(c.shared) + '원</b></div>';
+    });
+    html += '<div class="prow tot"><span>카드 공동지출 합계</span><b>+' + comma(d.paidByCard) + '원</b></div>';
+    if (neg) {
+      html += '<div class="prow neg"><span>공동체크로 결제한 ' + PEOPLE[p] + ' 개인지출</span><b>−' + comma(d.commonForPersonal) + '원</b></div>';
+    }
+    html += '</div>';
   });
 
   html += '<div class="sfoot">공동 지출 <b>' + comma(st.totalShared) + '원</b> · 카드로 결제 <b>' +
@@ -320,14 +370,8 @@ function viewPerson(p) {
   var name = PEOPLE[p];
   var person = personTxns(p, ym);
   var own = person.filter(function (t) { return t.owner === p; });
-  var card = DB.settings.cards[p];
-  var usedAll = num(card.priorUsed) + cardUsageAll(p);
-  var cyc = cardUsageCycle(p);
-  var totalLimit = num(card.totalLimit), monthLimit = num(card.monthLimit);
-  var rAll = totalLimit > 0 ? (usedAll / totalLimit) * 100 : 0;
-  var rCyc = monthLimit > 0 ? (cyc.used / monthLimit) * 100 : 0;
-  var cAll = rAll >= 100 ? 'crit' : (rAll >= 80 ? 'warn' : '');
-  var cCyc = rCyc >= 100 ? 'crit' : (rCyc >= 80 ? 'warn' : '');
+  var ccs = creditCardsOf(p);
+  var checks = checkCardsOf(p);
 
   var expP = 0, incP = 0, savP = 0, sharedP = 0;
   own.forEach(function (t) {
@@ -337,31 +381,57 @@ function viewPerson(p) {
   });
 
   var html = '';
+
+  /* 신용카드 게이지 (① 총 이용한도 ② 이번 결제주기) */
   html += '<section class="cardbox">' +
-    '<div class="cbhead"><span class="nm">💳 ' + name + ' 신용카드</span><span class="tag">카드 2개 게이지</span>' +
-      '<button data-act="settings">설정</button></div>' +
-    '<div class="gauge">' +
-      '<div class="gl"><span class="k">① 총 이용한도</span><b>' + comma(usedAll) + '</b><span class="of">/ ' + comma(totalLimit) + '원</span>' +
-        '<span class="pc ' + cAll + '">' + pct(rAll) + '</span></div>' +
-      '<div class="track"><div class="fill ' + cAll + '" style="width:' + clamp(rAll, 0, 100) + '%"></div></div>' +
-      (num(card.priorUsed) ? '<div class="cyc">기존 누적 ' + comma(card.priorUsed) + '원 + 이 앱 기록분</div>' : '') +
-    '</div>' +
-    '<div class="gauge">' +
-      '<div class="gl"><span class="k">② 이번 결제주기</span><b>' + comma(cyc.used) + '</b><span class="of">/ ' + comma(monthLimit) + '원</span>' +
-        '<span class="pc ' + cCyc + '">' + pct(rCyc) + '</span></div>' +
-      '<div class="track"><div class="fill ' + cCyc + '" style="width:' + clamp(rCyc, 0, 100) + '%"></div></div>' +
-      '<div class="cyc">' + md(cyc.range.start) + ' ~ ' + md(cyc.range.end) + ' 이용분 · <b>결제일 ' + md(cyc.range.end) + '</b>' +
-        (rCyc >= 80 ? ' · <b style="color:' + (rCyc >= 100 ? '#C2533A' : '#C67C1E') + '">' + (rCyc >= 100 ? '한도 초과' : '한도 임박') + '</b>' : '') + '</div>' +
-    '</div>' +
-  '</section>';
+    '<div class="cbhead"><span class="nm">💳 ' + name + ' 신용카드</span><span class="tag">' + ccs.length + '장</span>' +
+      '<button data-act="settings">한도 설정</button></div>';
+  ccs.forEach(function (c) {
+    var cfg = cardCfg(c.id) || defaultCardCfg(c);
+    var totalLimit = num(cfg.totalLimit), monthLimit = num(cfg.monthLimit);
+    var usedAll = num(cfg.priorUsed) + cardUsageAll(c.name);
+    var cyc = cardUsageCycle(c.name);
+    html += '<div class="cc">' +
+      '<div class="cch"><b>' + esc(c.name) + '</b><span class="cd">결제일 ' + (cfg.statementDay || '-') + '일</span></div>' +
+      miniGauge('① 총 이용한도', usedAll, totalLimit) +
+      miniGauge('② 이번 결제주기', cyc.used, monthLimit) +
+      '<div class="mnote">' + (cyc.range ? md(cyc.range.start) + ' ~ ' + md(cyc.range.end) + ' 이용분 · 결제일 ' + md(cyc.range.end) : '결제일·이용기간을 설정해 주세요') +
+        (num(cfg.priorUsed) ? ' · 기존 누적 ' + comma(cfg.priorUsed) + '원 포함' : '') + '</div>' +
+    '</div>';
+  });
+  if (checks.length) {
+    html += '<div class="ckrow"><span class="cklab">체크카드 이번 달</span>' + checks.map(function (c) {
+      var v = cardUsageMonth(c.name, ym);
+      return '<span class="ckchip' + (v ? '' : ' zero') + '">' + esc(c.name) + ' <b>' + comma(v) + '원</b></span>';
+    }).join('') + '</div>';
+  }
+  html += '</section>';
 
   html += '<div class="pillrow"><span class="pill">이번 달 지출 <b>' + comma(expP) + '</b></span>' +
     '<span class="pill">공동 포함 <b>' + comma(sharedP) + '</b></span>' +
     '<span class="pill">입금 <b>' + comma(incP) + '</b></span>' +
     '<span class="pill">저축 <b>' + comma(savP) + '</b></span></div>';
 
+  /* 개인지출 소분류 게이지 */
+  var pOnly = personalOnly(p, ym);
+  var pTot = sumOf(pOnly, 'expense');
+  var pSubs = subTotals(pOnly, PERSONAL_CAT);
+  html += '<section class="sec"><div class="sechead"><span class="dot" style="background:' + PERSON_COLOR[name] + '"></span>' +
+    '<span class="t">개인지출 소분류</span><span class="c">합계 <b>' + comma(pTot) + '원</b></span></div>';
+  html += '<div class="catblock pblock"><div class="pbsub">' + name + '만의 지출 · 메인 게이지에는 들어가지 않아요</div>';
+  html += '<div class="sublist big">' + PERSONAL_SUBS.map(function (s) {
+    var v = pSubs[s] || 0;
+    var share = pTot > 0 ? (v / pTot) * 100 : 0;
+    var col = PERSONAL_COLOR[s];
+    return '<div class="subrow' + (v ? '' : ' zero') + '">' +
+      '<span class="sn">' + esc(s) + '</span>' +
+      '<span class="sb"><i style="width:' + clamp(share, 0, 100) + '%;background:linear-gradient(90deg,' + col[0] + ',' + col[1] + ')"></i></span>' +
+      '<b>' + comma(v) + '원<em>' + (pTot > 0 ? pct(share) : '') + '</em></b></div>';
+  }).join('') + '</div>';
+  html += '</div></section>';
+
   html += '<div class="quickrow">' +
-    '<button class="quickadd" data-act="add" data-split="personal">➕ ' + name + ' 지출</button>' +
+    '<button class="quickadd" data-act="add" data-split="personal">➕ ' + name + ' 개인지출</button>' +
     '<button class="quickghost" data-act="add" data-split="shared" style="color:#4F7B46;border-color:#D9E7D2;background:#F7FBF4">🤝 공동 지출</button>' +
   '</div>';
   html += '<div class="hint">개인·공동 모두 <b>' + name + ' 카드 한도</b>에 합산돼요. 공동으로 기록하면 <b>메인·부부 탭</b>에도 자동 반영됩니다.</div>';
