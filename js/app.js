@@ -217,7 +217,7 @@ function renderEditor() {
         }).join('') + '</div></div>';
       var subs = SUBCATS[ed.cat] || [];
       if (subs.length) h += subChipRow('소분류', subs);
-      else h += '<div class="subnote">‘육아’는 소분류 없이 바로 저장돼요</div>';
+      else h += '<div class="subnote">‘' + esc(ed.cat) + '’는 소분류 없이 바로 저장돼요</div>';
     }
 
     /* 2) 결제수단 — 실제 카드 */
@@ -350,7 +350,7 @@ function openSettings(opts) {
   h += '<div class="setsec"><h3>💰 월 예산</h3><div class="setgrid">' +
     '<label class="field full"><span>전체 예산 (원)</span><input id="st-total" inputmode="numeric" value="' + comma(b.total) + '"></label>' +
     '<label class="field full"><span>임시 기준 예산 (전달 수입이 없을 때만)</span><input id="st-fallback" inputmode="numeric" value="' + comma(b.fallback) + '"></label>' +
-    EXP_CATS.map(function (c) {
+    EXP_CATS.filter(function (c) { return !NO_GAUGE_CATS[c]; }).map(function (c) {
       return '<label class="field"><span>' + CAT_ICON[c] + ' ' + c + '</span><input id="st-cat-' + c + '" inputmode="numeric" value="' + comma(b.cats[c]) + '"></label>';
     }).join('') + '</div>' +
     '<div class="sethelp">맨 위 게이지는 기본으로 <b>전달 전체 수입</b>을 기준으로 해요. 전달 수입이 0원일 때만 아래 임시 기준 예산이 쓰이고(0원이면 사용 안 함), 중분류 예산은 분류별 게이지에 쓰여요.</div></div>';
@@ -407,7 +407,7 @@ function saveSettings() {
   var b = DB.settings.budget;
   b.total = gv('st-total');
   b.fallback = gv('st-fallback');
-  EXP_CATS.forEach(function (c) { b.cats[c] = gv('st-cat-' + c); });
+  EXP_CATS.forEach(function (c) { if (!NO_GAUGE_CATS[c]) b.cats[c] = gv('st-cat-' + c); });
   ['jehun', 'jiwon'].forEach(function (p) {
     creditCardsOf(p).forEach(function (c) {
       var cfg = DB.settings.cards[c.id] || (DB.settings.cards[c.id] = defaultCardCfg(c));

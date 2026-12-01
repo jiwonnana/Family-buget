@@ -336,16 +336,19 @@ function viewMain() {
     var col = CAT_COLOR[cat];
     var isOpen = !!UI.open[cat];
     var subs = SUBCATS[cat] || [];
-    html += '<div class="catblock' + (isOpen ? ' open' : '') + '">';
+    var noGauge = !!NO_GAUGE_CATS[cat];
+    html += '<div class="catblock' + (isOpen ? ' open' : '') + (noGauge ? ' nogauge' : '') + '">';
     html += '<button class="catbtn" data-act="toggle-cat" data-cat="' + esc(cat) + '">' +
       '<span class="ic" style="background:' + col[0] + '40;color:' + col[1] + '">' + CAT_ICON[cat] + '</span>' +
       '<span class="nm">' + esc(cat) + '</span>' +
       (subs.length ? '<span class="nsub">' + subs.length + '개</span>' : '') +
-      '<span class="num"><b>' + comma(spent) + '</b>원' + (bud > 0 ? ' / ' + comma(bud) : '') + '</span>' +
+      '<span class="num"><b>' + comma(spent) + '</b>원' + (!noGauge && bud > 0 ? ' / ' + comma(bud) : '') + '</span>' +
       '<span class="chev">' + (isOpen ? '▲' : '▼') + '</span></button>';
-    html += '<div class="catbar"><div class="track"><div class="fill" style="width:' + (bud > 0 ? clamp(r, 0, 100) : 0) + '%;background:linear-gradient(90deg,' + col[0] + ',' + col[1] + ')"></div></div>' +
-      '<div class="catnote"><span>' + (bud > 0 ? pct(r) + (r >= 100 ? ' · 초과 ' + comma(spent - bud) + '원' : ' · 남은 ' + comma(bud - spent) + '원') : '예산 미설정') + '</span>' +
-      '<span>' + (exp > 0 ? '지출의 ' + pct((spent / exp) * 100) : '') + '</span></div></div>';
+    if (!noGauge) {
+      html += '<div class="catbar"><div class="track"><div class="fill" style="width:' + (bud > 0 ? clamp(r, 0, 100) : 0) + '%;background:linear-gradient(90deg,' + col[0] + ',' + col[1] + ')"></div></div>' +
+        '<div class="catnote"><span>' + (bud > 0 ? pct(r) + (r >= 100 ? ' · 초과 ' + comma(spent - bud) + '원' : ' · 남은 ' + comma(bud - spent) + '원') : '예산 미설정') + '</span>' +
+        '<span>' + (exp > 0 ? '지출의 ' + pct((spent / exp) * 100) : '') + '</span></div></div>';
+    }
 
     if (isOpen) {
       var rows = sh.filter(function (t) { return t.type === 'expense' && t.cat === cat; });

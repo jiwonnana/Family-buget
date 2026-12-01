@@ -208,6 +208,7 @@ main{padding:14px 14px 0;max-width:720px;margin:0 auto}
 .catbtn .chev{font-size:9px;color:var(--ink3);transition:transform .2s;width:14px;text-align:center}
 .catblock.open .catbtn .chev{transform:rotate(90deg)}
 .catbar{padding:0 12px 11px}
+.catblock.nogauge .catbtn{padding-bottom:11px}
 .catbar .track{height:7px;border-radius:99px;background:#F3EBE3;overflow:hidden}
 .catbar .fill{height:100%;border-radius:99px;transition:width .4s cubic-bezier(.2,.8,.2,1)}
 .catbar .catnote{display:flex;justify-content:space-between;font-size:10px;color:var(--ink3);margin-top:4px;letter-spacing:-.02em}
