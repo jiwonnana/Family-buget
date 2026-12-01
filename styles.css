@@ -506,3 +506,6 @@ body.sheet-open .fab{display:none}
 .srchline{background:#FBF6F0;border:1px solid #F2E8DE;border-radius:13px;padding:9px 12px;font-size:11.5px;color:var(--ink2);margin-bottom:9px;letter-spacing:-.02em;display:flex;align-items:center;gap:6px}
 .srchline b{color:var(--ink)}
 .srchline button{margin-left:auto;font-size:10.5px;font-weight:800;color:var(--ink3);border:1px solid var(--line);border-radius:8px;padding:3px 7px;background:#fff}
+
+/* 개인탭 내역: 카드 대금일(청구월) 표시 */
+.billm{display:inline-block;padding:1px 5px;border-radius:6px;background:#EEF3EA;color:#5C8A55;font-size:9.5px;font-weight:800;letter-spacing:-.02em}

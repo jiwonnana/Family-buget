@@ -29,12 +29,12 @@ var INC_CATS = ['정기월급', '수당', '상여금', '기타수입'];
 var SAV_CATS = ['적금', '펀드', '연저펀', '군인공제회', '비상금'];
 
 /* ---------------- 실제 보유 카드 ----------------
-   제훈: 신용 2(농협·국민) + 체크 2(용돈체크·부부체크)
-   지원: 신용 3(농협·현대·삼성) + 체크 1(부부체크) */
+   제훈: 신용 2(농협·국민) + 체크 1(부부체크)
+   지원: 신용 3(농협·현대·삼성) + 체크 1(부부체크)
+   ('제훈 용돈체크'는 2026-12-01 요청으로 목록에서 뺐다) */
 var CARDS = [
   { id: 'jehun_nh',      name: '제훈 농협신카',   owner: 'jehun', kind: 'credit' },
   { id: 'jehun_kb',      name: '제훈 국민신카',   owner: 'jehun', kind: 'credit' },
-  { id: 'jehun_allow',   name: '제훈 용돈체크',   owner: 'jehun', kind: 'check'  },
   { id: 'jiwon_nh',      name: '지원 농협신카',   owner: 'jiwon', kind: 'credit' },
   { id: 'jiwon_hyundai', name: '지원 현대신카',   owner: 'jiwon', kind: 'credit' },
   { id: 'jiwon_samsung', name: '지원 삼성신카',   owner: 'jiwon', kind: 'credit' },
@@ -53,7 +53,9 @@ for (var ci = 0; ci < CARDS.length; ci++) {
 var LEGACY_METHOD = {
   '부부 체크카드': '부부체크',
   '제훈 신용카드': '제훈 농협신카',
-  '지원 신용카드': '지원 농협신카'
+  '지원 신용카드': '지원 농협신카',
+  /* 목록에서 뺀 카드로 저장된 옛 내역은 카드에 얹지 않고 현금·이체로 남긴다 */
+  '제훈 용돈체크': '현금·이체'
 };
 var CASH_NAME = '현금·이체';
 
@@ -463,6 +465,43 @@ function monthTxns(ym, list) {
   }
   return out;
 }
+/* ---------------- 카드 대금일(청구월) 기준 조회 ----------------
+   신용카드 지출은 '실제 결제일'이 아니라 그 결제일에 청구되는 이용기간으로 묶는다.
+   (예: 12/1 결제 · 1/14 청구 → 2027-01 내역)
+   체크카드·현금·이체·수입·저축은 대금일이 없으므로 거래일 기준 그대로. */
+function isCreditExpense(t) {
+  if (!t || t.type !== 'expense') return false;
+  var c = CARD_BY_NAME[t.method];
+  return !!(c && c.kind === 'credit');
+}
+/* 해당 결제월(ym)에 청구되는 이용기간 */
+function payCycleOf(t, ym) {
+  if (!isCreditExpense(t)) return null;
+  var c = CARD_BY_NAME[t.method];
+  var cfg = cardCfg(c.id) || defaultCardCfg(c);
+  return cycleForPayMonth(cfg, ym);
+}
+/* 한 거래가 그 결제월(ym)에 보여야 하는 행들 (할부는 그 달 회차만) */
+function payMonthRows(t, ym) {
+  var parts = instParts(t);
+  var r = payCycleOf(t, ym);
+  var out = [];
+  for (var k = 0; k < parts.length; k++) {
+    var p = parts[k];
+    var hit = r ? inRange(p.date, r.start, r.end) : (p.date.slice(0, 7) === ym);
+    if (!hit) continue;
+    if (!r && parts.length === 1) { out.push(t); continue; }
+    out.push({
+      id: t.id, date: p.date, type: t.type, scope: t.scope, cat: t.cat, sub: t.sub,
+      amount: p.amount, inst: t.inst, method: t.method, owner: t.owner, shared: t.shared,
+      memo: (t.memo ? t.memo + ' ' : '') + (parts.length > 1 ? '(' + p.idx + '/' + p.total + '할부)' : ''),
+      created: t.created,
+      /* 신용카드 행이면 어느 달 카드값인지 */
+      billing: !!r, payYm: r ? ym : '', payDate: r ? r.pay : ''
+    });
+  }
+  return out;
+}
 function sumOf(list, type) {
   var s = 0;
   for (var i = 0; i < list.length; i++) if (list[i].type === type) s += list[i].amount;
@@ -629,16 +668,21 @@ function cardSharedUsage(cardName, ym) {
 function sharedTxns(ym) {
   return monthTxns(ym).filter(isShared);
 }
-/* 개인 탭 내역: 그 사람이 기록했거나, 그 사람 카드로 결제한 것 */
+/* 개인 탭 내역: 그 사람이 기록했거나, 그 사람 카드로 결제한 것
+   → 신용카드 지출은 카드 대금일(청구월) 기준, 나머지는 거래일 기준 */
 function personTxns(person, ym) {
-  return monthTxns(ym).filter(function (t) {
-    if (t.owner === person) return true;
-    return cardOwnerName(t.method) === person;
-  });
+  var out = [];
+  for (var i = 0; i < DB.txns.length; i++) {
+    var t = DB.txns[i];
+    if (!(t.owner === person || cardOwnerName(t.method) === person)) continue;
+    var rows = payMonthRows(t, ym);
+    for (var k = 0; k < rows.length; k++) out.push(rows[k]);
+  }
+  return out;
 }
 /* 그 사람의 개인지출(공동 제외) */
 function personalOnly(person, ym) {
-  return monthTxns(ym).filter(function (t) {
+  return personTxns(person, ym).filter(function (t) {
     return t.type === 'expense' && !isShared(t) && t.owner === person;
   });
 }
@@ -765,11 +809,11 @@ function sampleDoc(ym) {
     row('11', 'expense', 'couple', '기타', '경조사비', 100000, '부부체크', '부부', '친구 결혼식'),
     row('17', 'expense', 'couple', '기타', '병원비', 12000, CASH_NAME, '부부', '산부인과 수납'),
     row('22', 'expense', 'couple', '기타', '미용', 35000, '지원 삼성신카', 'jiwon', '헤어'),
-    row('23', 'expense', 'couple', '기타', '그외', 12000, '제훈 용돈체크', 'jehun', '생필품'),
+    row('23', 'expense', 'couple', '기타', '그외', 12000, '부부체크', 'jehun', '생필품'),
 
     /* 개인지출 */
     row('15', 'expense', 'personal', PERSONAL_CAT, '모임', 45000, '제훈 국민신카', 'jehun', '제훈 회식'),
-    row('21', 'expense', 'personal', PERSONAL_CAT, '취미·운동', 60000, '제훈 용돈체크', 'jehun', '테니스 레슨'),
+    row('21', 'expense', 'personal', PERSONAL_CAT, '취미·운동', 60000, '제훈 농협신카', 'jehun', '테니스 레슨'),
     row('13', 'expense', 'personal', PERSONAL_CAT, '쇼핑', 78000, '지원 현대신카', 'jiwon', '임부복'),
     row('20', 'expense', 'personal', PERSONAL_CAT, '모임', 32000, '지원 삼성신카', 'jiwon', '친구 모임'),
     row('24', 'expense', 'personal', PERSONAL_CAT, '기타', 15000, '부부체크', 'jiwon', '개인 생필품'),

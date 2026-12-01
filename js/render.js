@@ -49,7 +49,7 @@ function txRow(t, opts) {
   opts = opts || {};
   var sign = t.type === 'expense' ? '−' : (t.type === 'income' ? '+' : '−');
   var cls = t.type;
-  var meta = md(t.date);
+  var meta = md(t.date) + (t.billing && t.payYm ? ' <span class="billm">' + Number(t.payYm.slice(5, 7)) + '월 청구</span>' : '');
   var sh = isShared(t) ? '<span class="shb">공동</span>' : '<span class="pb">개인</span>';
   var memo = t.memo ? esc(t.memo) : '메모 없음';
   var card = t.type === 'expense' ? payBadge(t.method) : '';
@@ -672,6 +672,7 @@ function viewPerson(p) {
 
   html += '<section class="sec"><div class="sechead"><span class="dot" style="background:' + PERSON_COLOR[name] + '"></span><span class="t">' + name + ' 내역</span>' +
     '<span class="c"><b>' + person.length + '</b>건</span></div>';
+  html += '<div class="mnote" style="margin:4px 2px 8px">신용카드 지출은 <b>카드 대금일(청구월)</b> 기준으로 모아요. 12/1 결제 · 1/14 청구 → 1월 내역. 체크카드·헌금·수입·저축은 실제 날짜 기준이에요.</div>';
   html += filterChips(['all', 'expense', 'income', 'saving', 'shared', 'personal']);
   if (UI.q) html += searchBanner(person.filter(function (t) { return matchesQuery(t, UI.q); }).length, name);
   var rows = sortTxns(person.filter(function (t) {
