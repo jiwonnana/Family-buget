@@ -52,6 +52,7 @@ function closeSheet() {
   document.body.classList.remove('lock');
   document.body.classList.remove('sheet-open');
   if (typeof mergedLive === 'function') mergedLive();
+  if (typeof updateFlushPending === 'function') updateFlushPending();
 }
 
 /* ---------------- 로컬/원격 문서 ---------------- */
@@ -347,6 +348,15 @@ function openSettings(opts) {
   h += '<div class="sheethead"><h2>⚙️ 설정</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>';
   h += '<div class="sheetbody">';
 
+  /* 앱 버전 · 수동 새로고침 (맨 위 — 예전 화면이 보일 때 바로 찾을 수 있게) */
+  h += '<div class="setsec"><h3>📱 앱 버전</h3>' +
+    '<div class="sethelp" style="margin-top:0" id="appVer">지금 버전 <b>' +
+    esc((typeof APP_BUILD === 'string' && APP_BUILD) ? APP_BUILD : '-') + '</b>' +
+    ((typeof updateServerV === 'string' && updateServerV) ? ' · 서버 최신 <b>' + esc(updateServerV) + '</b>' : '') +
+    '</div>' +
+    '<button class="widebtn solid" data-act="force-update">🔄 최신 버전으로 새로고침</button>' +
+    '<div class="sethelp">앱을 열 때마다 새 버전이 있는지 자동으로 확인해요. 그래도 예전 화면이 보이면 이 버튼을 눌러 주세요.</div></div>';
+
   h += '<div class="setsec"><h3>💰 월 예산</h3><div class="setgrid">' +
     '<label class="field full"><span>전체 예산 (원)</span><input id="st-total" inputmode="numeric" value="' + comma(b.total) + '"></label>' +
     '<label class="field full"><span>임시 기준 예산 (전달 수입이 없을 때만)</span><input id="st-fallback" inputmode="numeric" value="' + comma(b.fallback) + '"></label>' +
@@ -387,6 +397,8 @@ function openSettings(opts) {
 
   h += '</div><div class="sheetfoot"><button class="btn primary" data-act="st-save">설정 저장</button></div>';
   openSheet(h);
+  if (typeof paintVersionInfo === 'function') paintVersionInfo();
+  if (typeof checkVersion === 'function') checkVersion();
   if (opts.focus === 'fallback') {
     setTimeout(function () {
       var el = document.getElementById('st-fallback');
@@ -1007,6 +1019,12 @@ document.addEventListener('click', function (e) {
   }
   if (act === 'sync-now') {
     if (typeof refreshNow === 'function') { refreshNow(); toast('새로고침 중…'); }
+    if (typeof checkVersion === 'function') checkVersion({ force: true });
+    if (typeof paintVersionInfo === 'function') paintVersionInfo();
+    return;
+  }
+  if (act === 'force-update') {
+    if (typeof manualRefresh === 'function') manualRefresh();
     return;
   }
   if (act === 'sync-note-close') { syncNoteClosed[syncNoteKind || 'note'] = true; document.getElementById('syncwarn').hidden = true; return; }

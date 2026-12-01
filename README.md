@@ -63,6 +63,8 @@
 | `js/sync.js` | Supabase 실시간 동기화 + localStorage fallback |
 | `js/render.js` | 탭별 화면 그리기 |
 | `js/app.js` | 입력/설정/공유 모달과 이벤트 |
+| `js/update.js` | 새 버전 자동 확인 · 홈 화면 앱 캐시 우회 새로고침 |
+| `version.json` | 배포 버전(`{"v":"..."}`) — 앱이 이 값을 보고 새 버전을 감지 |
 | `supabase_setup.sql` | 서버 저장소 준비 SQL |
 | `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` | 홈 화면 아이콘 (v2: 군인 모자 원숭이·흰 토끼·아기 원숭이) |
 | `manifest.json` | PWA 설정 |
@@ -70,3 +72,17 @@
 ## 배포
 
 `main` 브랜치 루트가 GitHub Pages 소스입니다. `./deploy.sh jiwonnana/Family-buget` 로 푸시·Pages 활성화·URL 확인을 한 번에 할 수 있어요.
+
+### 배포할 때 버전 올리기 (자동 업데이트)
+
+아이폰 **홈 화면에 추가** 앱은 `index.html` 을 캐시에 들고 있어서, 그냥 올리면 예전 화면이 계속 보일 수 있어요. 그래서 앱이 `version.json` 을 확인해 스스로 새 주소(`?_v=<버전>`)로 다시 열어 줍니다.
+
+배포할 때는 아래 세 곳을 **같은 값**으로 올리세요.
+
+1. `version.json` → `{"v":"20261201-2"}`
+2. `js/store.js` → `var APP_BUILD = '20261201-2';`
+3. `index.html` → 바뀐 파일의 `?v=` 숫자 +1 (예: `js/app.js?v=25`)
+
+버전은 `날짜-순번` 형식이면 충분해요. 셋을 맞추지 않으면 앱이 다시 열려도 계속 예전 버전이라고 판단해(무한 새로고침 방지 장치가 막아 줌) 새 화면이 안 뜰 수 있습니다.
+
+설정(⚙️) 맨 위의 **🔄 최신 버전으로 새로고침** 버튼을 누르면 언제든 캐시를 비켜 새로 불러옵니다.
