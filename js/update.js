@@ -156,7 +156,7 @@ function bindUpdateWatch() {
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible') checkVersion();
   });
-  window.addEventListener('pageshow', function () { checkVersion(); });
+  window.addEventListener('pageshow', function (e) { if (e && e.persisted) checkVersion(); });
   window.addEventListener('online', function () { checkVersion({ force: true }); });
   /* 첫 확인은 화면이 그려진 뒤에 (초기 로딩·동기화를 방해하지 않도록) */
   setTimeout(function () { checkVersion({ force: true }); }, 1200);
