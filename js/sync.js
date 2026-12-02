@@ -264,7 +264,9 @@ function mergeDocs(local, remote) {
     });
   });
   var map = {};
-  [l.txns || [], r.txns || []].forEach(function (arr) {
+  /* 같은 내역이 양쪽에 있으면 더 새 문서(updatedAt) 쪽 내용을 쓴다.
+     기기마다 갖고 있는 내역을 한쪽에서 고쳐도(소분류·메모) 다른 기기에 적용되도록. */
+  (useRemoteMeta ? [r.txns || [], l.txns || []] : [l.txns || [], r.txns || []]).forEach(function (arr) {
     arr.forEach(function (t) { if (t && t.id && !map[t.id]) map[t.id] = t; });
   });
   var out = defaultDoc();
