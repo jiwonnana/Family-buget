@@ -6,7 +6,7 @@
 var APP_NAME = '우리집 가계부';
 var DOC_VERSION = 2;
 /* 배포 버전 — version.json 의 v 와 반드시 같은 값으로 올립니다 */
-var APP_BUILD = '20261202-3';
+var APP_BUILD = '20261202-4';
 
 /* ---------------- 분류 체계 ----------------
    부부 공동 지출(scope='couple') 중분류 — 순서 고정
@@ -440,7 +440,10 @@ function saveLocal(at) {
   } catch (e) { return false; }
 }
 function touch() {
-  DB.updatedAt = new Date().toISOString();
+  /* 기기 시계가 조금 느려도 방금 고친 내용이 지난 상태보다는 새것으로 남게 */
+  var now = Date.now();
+  var prev = Date.parse(DB.updatedAt || '') || 0;
+  DB.updatedAt = new Date(Math.max(now, prev + 1)).toISOString();
   saveLocal();
 }
 
