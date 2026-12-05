@@ -104,7 +104,10 @@ function openEditor(opts) {
     if (!t) { toast('내역을 찾지 못했어요'); return; }
     ed = {
       id: t.id, type: t.type, scope: scopeOf(t), cat: t.cat, sub: t.sub,
-      method: t.method, owner: t.owner, amount: t.amount, inst: clamp(num(t.inst) || 1, 1, 36),
+      method: t.method, owner: t.owner,
+      amount: t.type === 'expense' ? Math.abs(num(t.amount)) : t.amount,
+      refund: t.type === 'expense' && num(t.amount) < 0,
+      inst: clamp(num(t.inst) || 1, 1, 36),
       date: t.date, memo: t.memo
     };
   } else {
@@ -135,7 +138,7 @@ function openEditor(opts) {
     }
     ed = {
       id: null, type: type, scope: scope, cat: cat, sub: sub, method: method, owner: owner,
-      amount: 0, inst: 1,
+      amount: 0, refund: false, inst: 1,
       date: opts.date || (UI.ym === thisYM() ? todayISO() : isoOnDay(UI.ym, Math.min(Number(todayISO().slice(8, 10)), daysInMonth(UI.ym)))),
       memo: '',
       keepView: !!opts.keepView
@@ -178,7 +181,8 @@ function renderEditor() {
   var type = ed.type;
   var isExp = type === 'expense';
   var personal = isExp && ed.scope === 'personal';
-  var title = ed.id ? '내역 수정' : (isExp ? '지출 입력' : (type === 'income' ? '수입 입력' : '저축 입력'));
+  var refund = isExp && !!ed.refund;
+  var title = ed.id ? (refund ? '↩️ 환불 수정' : '내역 수정') : (isExp ? (refund ? '↩️ 환불 입력' : '지출 입력') : (type === 'income' ? '수입 입력' : '저축 입력'));
   var h = '';
   h += '<div class="sheethead"><h2>' + title + '</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>';
   h += '<div class="sheetbody">';
@@ -198,6 +202,14 @@ function renderEditor() {
     '<button class="clr" data-act="amt-clear">지우기</button></div>';
 
   if (isExp) {
+    /* 0) 지출 / 환불 */
+    h += '<div class="fld"><div class="lab">기록 종류</div><div class="seg2 scope2">' +
+      '<button data-act="ed-kind" data-v="expense" class="' + (!refund ? 'on' : '') + '">💸 지출</button>' +
+      '<button data-act="ed-kind" data-v="refund" class="' + (refund ? 'on rfon' : '') + '">↩️ 환불</button>' +
+    '</div>' +
+    (refund ? '<div class="subnote" style="color:#22646F">돌려받은 금액을 넣으면 <b>이 분류·결제수단 지출에서 차감</b>돼요. 환불은 일시불로 기록됩니다.</div>' : '') +
+    '</div>';
+
     /* 1) 부부 공동 / 개인지출 */
     h += '<div class="fld"><div class="lab">지출 구분</div><div class="seg2 scope2">' +
       '<button data-act="ed-scope" data-v="couple" class="' + (!personal ? 'on' : '') + '">🤝 부부 공동</button>' +
@@ -232,7 +244,7 @@ function renderEditor() {
       }).join('') + '</div>' +
       (isCredit ? creditNote(ed.method) : '') + '</div>';
 
-    if (isCredit) {
+    if (isCredit && !refund) {
       var instVal = clamp(num(ed.inst) || 1, 1, 36);
       var instPresets = [1, 2, 3, 6, 12];
       var isCustomInst = instPresets.indexOf(instVal) < 0;
@@ -249,9 +261,12 @@ function renderEditor() {
       '</div>';
     }
 
-    h += '<div class="note">' + (personal
-      ? '개인지출은 <b>메인 게이지에 들어가지 않고</b> ' + PEOPLE[ed.owner] + ' 탭에만 쌓여요.'
-      : '공동 지출은 <b>메인·부부 탭</b>에 반영되고, 본인 신용카드로 결제하면 그 카드 한도에도 함께 잡혀요.') + '</div>';
+    h += '<div class="note">' + (refund
+      ? '환불은 <b>음수 지출</b>로 저장돼서 이번 달 총지출·분류별 지출·카드 결제예정액에서 그만큼 빠져요. ' +
+        (personal ? '개인 탭에만 보여요.' : '메인·부부 탭에 반영돼요.')
+      : (personal
+        ? '개인지출은 <b>메인 게이지에 들어가지 않고</b> ' + PEOPLE[ed.owner] + ' 탭에만 쌓여요.'
+        : '공동 지출은 <b>메인·부부 탭</b>에 반영되고, 본인 신용카드로 결제하면 그 카드 한도에도 함께 잡혀요.')) + '</div>';
   } else {
     var cats = catsFor(type);
     h += '<div class="fld"><div class="lab">분류</div><div class="chips">' +
@@ -311,10 +326,13 @@ function saveEditor() {
     owner = (co === 'jehun' || co === 'jiwon') ? co : '부부';
   }
   var isCred = ed.type === 'expense' && CARD_BY_NAME[ed.method] && CARD_BY_NAME[ed.method].kind === 'credit';
+  /* 환불은 금액을 양수로 입력받아 음수 지출로 저장한다 (할부·카드중복 제외 없음) */
+  var refund = ed.type === 'expense' && !!ed.refund;
+  var signedAmount = refund ? -Math.abs(ed.amount) : ed.amount;
   var rec = cleanTxn({
     id: ed.id || uid(), date: ed.date, type: ed.type, scope: ed.scope, cat: ed.cat, sub: ed.sub,
-    amount: ed.amount, inst: isCred ? clamp(num(ed.inst) || 1, 1, 36) : 1,
-    skipCard: isCred ? !!ed.skipCard : false,
+    amount: signedAmount, inst: (isCred && !refund) ? clamp(num(ed.inst) || 1, 1, 36) : 1,
+    skipCard: (isCred && !refund) ? !!ed.skipCard : false,
     method: ed.type === 'expense' ? ed.method : CASH_NAME,
     owner: owner, memo: ed.memo, created: new Date().toISOString()
   });
@@ -326,7 +344,7 @@ function saveEditor() {
   }
   if (!ed.keepView && ed.date.slice(0, 7) !== UI.ym) UI.ym = ed.date.slice(0, 7);
   var wasEdit = !!ed.id;
-  commit(wasEdit ? '수정했어요' : '저장했어요 · ' + comma(rec.amount) + '원');
+  commit(wasEdit ? '수정했어요' : (refund ? '환불을 저장했어요 · ' + comma(rec.amount) + '원' : '저장했어요 · ' + comma(rec.amount) + '원'));
   closeSheet();
 }
 function deleteEditing() {
@@ -1036,6 +1054,7 @@ document.addEventListener('click', function (e) {
     var nt = el.getAttribute('data-v');
     if (nt !== ed.type) {
       ed.type = nt;
+      if (nt !== 'expense') ed.refund = false;
       if (nt === 'expense') {
         if (ed.owner === '부부') ed.scope = 'couple';
         ed.cat = (ed.scope === 'personal') ? PERSONAL_CAT : EXP_CATS[0];
@@ -1049,6 +1068,16 @@ document.addEventListener('click', function (e) {
       }
     }
     renderEditor();
+    return;
+  }
+  if (act === 'ed-kind') {
+    readEditorFields();
+    var rfd = el.getAttribute('data-v') === 'refund';
+    if (rfd !== !!ed.refund) {
+      ed.refund = rfd;
+      if (rfd) { ed.inst = 1; ed.skipCard = false; }
+      renderEditor();
+    }
     return;
   }
   if (act === 'ed-scope') {

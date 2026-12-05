@@ -6,7 +6,7 @@
 var APP_NAME = '우리집 가계부';
 var DOC_VERSION = 2;
 /* 배포 버전 — version.json 의 v 와 반드시 같은 값으로 올립니다 */
-var APP_BUILD = '20261202-4';
+var APP_BUILD = '20261206-1';
 
 /* ---------------- 분류 체계 ----------------
    부부 공동 지출(scope='couple') 중분류 — 순서 고정
@@ -340,8 +340,14 @@ function validTxn(t) {
   if (!t || typeof t !== 'object') return false;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(t.date || ''))) return false;
   if (['expense', 'income', 'saving'].indexOf(t.type) < 0) return false;
-  return num(t.amount) > 0;
+  var a = num(t.amount);
+  if (!a) return false;
+  /* 음수는 지출의 '환불'만 허용 (수입·저축은 양수만) */
+  if (a < 0 && t.type !== 'expense') return false;
+  return true;
 }
+/* 지출의 음수 금액 = 환불 */
+function isRefund(t) { return !!t && t.type === 'expense' && num(t.amount) < 0; }
 var OWNER_ALIAS = { '제훈': 'jehun', '지원': 'jiwon', '부부': '부부', 'jehun': 'jehun', 'jiwon': 'jiwon' };
 
 /* 지출 범위: 부부 공동(couple) / 개인(personal) */
@@ -374,6 +380,11 @@ function cleanTxn(t) {
     cat = cats.indexOf(t.cat) >= 0 ? t.cat : cats[0];
   }
 
+  var amount = Math.round(num(t.amount));
+  var inst = clamp(Math.round(num(t.inst)) || 1, 1, 36);
+  /* 환불(음수 지출)은 일시불로만 기록한다 — 할부 회차 계산이 꼬이지 않게 */
+  if (amount < 0) inst = 1;
+
   return {
     id: String(t.id || uid()),
     date: String(t.date),
@@ -381,8 +392,8 @@ function cleanTxn(t) {
     scope: scope,
     cat: cat,
     sub: sub,
-    amount: Math.round(num(t.amount)),
-    inst: clamp(Math.round(num(t.inst)) || 1, 1, 36),
+    amount: amount,
+    inst: inst,
     skipCard: !!t.skipCard,
     method: method,
     owner: owner,
@@ -559,7 +570,8 @@ function methodTotals(list, cat) {
 }
 function activeMethods(list, cat) {
   var o = methodTotals(list, cat);
-  return METHODS.filter(function (m) { return o[m] > 0; }).map(function (m) { return { m: m, v: o[m] }; });
+  /* 환불만 있는 결제수단도 음수 합계로 보여 준다 */
+  return METHODS.filter(function (m) { return o[m] !== 0; }).map(function (m) { return { m: m, v: o[m] }; });
 }
 function sortTxns(list) {
   return list.slice().sort(function (a, b) {
@@ -569,7 +581,8 @@ function sortTxns(list) {
 }
 function matchesQuery(t, q) {
   if (!q) return true;
-  var s = (t.memo + ' ' + t.cat + ' ' + t.sub + ' ' + t.method + ' ' + TYPE_TXT[t.type]).toLowerCase();
+  var s = (t.memo + ' ' + t.cat + ' ' + t.sub + ' ' + t.method + ' ' + TYPE_TXT[t.type] +
+    (isRefund(t) ? ' 환불' : '')).toLowerCase();
   return s.indexOf(q.toLowerCase()) >= 0;
 }
 
@@ -753,7 +766,7 @@ function buildCSV(list) {
   var lines = [head.map(csvEscape).join(',')];
   sortTxns(list).forEach(function (t) {
     lines.push([
-      t.date, TYPE_TXT[t.type], t.cat, t.sub,
+      t.date, isRefund(t) ? '환불' : TYPE_TXT[t.type], t.cat, t.sub,
       t.type === 'expense' ? t.method : '',
       isShared(t) ? '공동' : '개인',
       t.amount, t.memo

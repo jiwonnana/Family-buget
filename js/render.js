@@ -47,20 +47,21 @@ function payBadge(method) {
 
 function txRow(t, opts) {
   opts = opts || {};
-  var sign = t.type === 'expense' ? '−' : (t.type === 'income' ? '+' : '−');
-  var cls = t.type;
+  var refund = isRefund(t);
+  var sign = t.type === 'income' ? '+' : (t.type === 'saving' ? '−' : (refund ? '+' : '−'));
+  var cls = refund ? 'expense refund' : t.type;
   var meta = md(t.date) + (t.billing && t.payYm ? ' <span class="billm">' + Number(t.payYm.slice(5, 7)) + '월 청구</span>' : '');
   var sh = isShared(t) ? '<span class="shb">공동</span>' : '<span class="pb">개인</span>';
   var memo = t.memo ? esc(t.memo) : '메모 없음';
   var card = t.type === 'expense' ? payBadge(t.method) : '';
-  return '<button class="txn" data-act="edit" data-id="' + esc(t.id) + '">' +
+  return '<button class="txn' + (refund ? ' isrefund' : '') + '" data-act="edit" data-id="' + esc(t.id) + '">' +
     '<div class="tl">' +
-      '<div class="tcat">' + catBadge(t) + subBadge(t) +
+      '<div class="tcat">' + (refund ? '<span class="pay rfb">↩️ 환불</span>' : '') + catBadge(t) + subBadge(t) +
         '<span class="memo' + (t.memo ? '' : ' none') + '">' + memo + '</span></div>' +
       '<div class="tmeta">' + meta + (card ? ' · ' + card : '') + ' · ' + sh +
         (opts.showOwner && t.owner !== '부부' ? ' · ' + esc(PEOPLE[t.owner] || '') : '') + '</div>' +
     '</div>' +
-    '<div class="tamt ' + cls + '">' + sign + comma(t.amount) + '원</div>' +
+    '<div class="tamt ' + cls + '">' + sign + comma(Math.abs(t.amount)) + '원</div>' +
   '</button>';
 }
 

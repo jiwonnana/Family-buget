@@ -509,3 +509,9 @@ body.sheet-open .fab{display:none}
 
 /* 개인탭 내역: 카드 대금일(청구월) 표시 */
 .billm{display:inline-block;padding:1px 5px;border-radius:6px;background:#EEF3EA;color:#5C8A55;font-size:9.5px;font-weight:800;letter-spacing:-.02em}
+
+/* ---------- 환불 ---------- */
+.seg2 button.on.rfon{background:#E2F1F4;color:#1F5D68;box-shadow:0 1px 3px rgba(47,125,140,.20)}
+.pay.rfb{background:#E2F1F4;color:#22646F;border-color:#CBE6EB}
+.txn .tamt.refund{color:#2F7D8C}
+.txn.isrefund .memo{color:#4A7C85}
