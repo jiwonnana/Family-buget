@@ -6,7 +6,7 @@
 var APP_NAME = '우리집 가계부';
 var DOC_VERSION = 2;
 /* 배포 버전 — version.json 의 v 와 반드시 같은 값으로 올립니다 */
-var APP_BUILD = '20261206-1';
+var APP_BUILD = '20261214-1';
 
 /* ---------------- 분류 체계 ----------------
    부부 공동 지출(scope='couple') 중분류 — 순서 고정
@@ -674,6 +674,36 @@ function cardUsageByPayMonth(cardName, ym) {
   }
   return { used: s, range: r };
 }
+/* 카드 결제주기(청구월)에 청구되는 이용 내역 — 카드값 자세히 보기
+   cardUsageByPayMonth 와 같은 기준(할부 회차·환불·skipCard)으로 항목을 만든다. */
+function cardCycleRows(cardName, ym) {
+  var c = CARD_BY_NAME[cardName];
+  var cfg = c ? cardCfg(c.id) : null;
+  if (!cfg) return { rows: [], range: null, total: 0 };
+  var r = cycleForPayMonth(cfg, ym);
+  var rows = [];
+  for (var i = 0; i < DB.txns.length; i++) {
+    var t = DB.txns[i];
+    if (t.type !== 'expense' || t.method !== cardName || t.skipCard) continue;
+    var parts = instParts(t);
+    for (var k = 0; k < parts.length; k++) {
+      var p = parts[k];
+      if (!inRange(p.date, r.start, r.end)) continue;
+      rows.push({
+        id: t.id, date: p.date, amount: p.amount, memo: t.memo,
+        cat: t.cat, sub: t.sub, scope: t.scope, owner: t.owner,
+        shared: (t.scope === 'couple'), refund: (num(t.amount) < 0),
+        inst: num(t.inst), idx: p.idx, total: p.total
+      });
+    }
+  }
+  /* 최근 결제일이 위로 */
+  rows.sort(function (a, b) { return a.date === b.date ? 0 : (a.date < b.date ? 1 : -1); });
+  var total = 0;
+  for (var j = 0; j < rows.length; j++) total += num(rows[j].amount);
+  return { rows: rows, range: r, total: total };
+}
+
 /* 카드의 공동 사용액 (월) */
 function cardSharedUsage(cardName, ym) {
   var s = 0;

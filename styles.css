@@ -515,3 +515,52 @@ body.sheet-open .fab{display:none}
 .pay.rfb{background:#E2F1F4;color:#22646F;border-color:#CBE6EB}
 .txn .tamt.refund{color:#2F7D8C}
 .txn.isrefund .memo{color:#4A7C85}
+
+/* ---------- 추이 그래프 점 터치 · 클릭 툴팁 ---------- */
+.trendsvg{display:block;width:100%;cursor:pointer}
+.pttip{
+  position:fixed;left:0;top:0;z-index:130;pointer-events:none;
+  padding:7px 11px 8px;border-radius:12px;
+  background:rgba(45,36,30,.95);color:#fff;
+  box-shadow:0 8px 22px rgba(60,40,30,.28);
+  text-align:center;line-height:1.25;white-space:nowrap;
+  transform:translate(-50%,-100%);
+}
+.pttip[hidden]{display:none}
+.pttip .dt{display:block;font-style:normal;font-size:10px;font-weight:700;color:#EBDCCE;letter-spacing:-.01em;margin-bottom:2px}
+.pttip b{display:block;font-size:14.5px;font-weight:850;letter-spacing:-.03em}
+.pttip .rt{display:block;font-size:10.5px;font-weight:850;margin-top:1px}
+.pttip:after{content:'';position:absolute;left:50%;bottom:-5px;margin-left:-5px;width:0;height:0;
+  border-left:5px solid transparent;border-right:5px solid transparent;border-top:5px solid rgba(45,36,30,.95)}
+.pttip.below:after{top:-5px;bottom:auto;border-top:0;border-bottom:5px solid rgba(45,36,30,.95)}
+
+/* ---------- 카드 결제주기 이용 내역 (개인 탭) ---------- */
+.cycwrap{margin-top:7px;padding:7px 9px 6px;border-radius:13px;border:1px solid #F2E9E0;background:#FFFDFB;
+  cursor:pointer;transition:background .15s,border-color .15s;-webkit-tap-highlight-color:transparent}
+.cycwrap .mg{margin-top:0}
+.cycwrap.on{background:#FBF5EE;border-color:#EAD9C5}
+.cycwrap:active{background:#F7EFE6}
+.cycmor{margin-top:5px;font-size:10px;font-weight:850;color:#B4623F;text-align:right;letter-spacing:-.02em}
+.cycwrap.on .cycmor{color:#8A7C74}
+.cycpanel{margin-top:7px;border:1px solid #F0E5DA;border-radius:14px;background:#FFFDFA;padding:9px 10px 8px;
+  animation:cycIn .16s ease-out}
+@keyframes cycIn{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+.cihd{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:10px;color:var(--ink2);margin-bottom:5px}
+.cihd b{font-size:11px;font-weight:850;color:var(--ink);letter-spacing:-.02em}
+.cihd span{font-weight:800;color:#B4623F;flex:0 0 auto}
+.cirow{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:7px 2px;border-top:1px dashed #F3EBE3}
+.cirow:first-of-type{border-top:0}
+.cid{flex:0 0 38px;font-size:10px;font-weight:800;color:var(--ink3);letter-spacing:-.02em}
+.cim{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.cim b{font-size:11.5px;font-weight:800;color:var(--ink);letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cim i{font-style:normal;font-size:9.5px;color:var(--ink3);letter-spacing:-.02em;display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.cia{flex:0 0 auto;font-size:11.5px;font-weight:850;color:var(--ink);letter-spacing:-.03em}
+.cia em{font-style:normal;font-size:9.5px;color:var(--ink3);margin-left:1px}
+.cia.rf{color:#2F7D8C}
+.ciinst{font-size:8.5px;font-weight:800;color:#8A6A52;background:#F6EFE7;border-radius:5px;padding:0 3px}
+.citot{display:flex;align-items:baseline;justify-content:space-between;margin-top:7px;padding-top:6px;border-top:1px solid #F0E5DA;font-size:10.5px;color:var(--ink2)}
+.citot b{font-size:12.5px;font-weight:850;color:var(--ink);letter-spacing:-.03em}
+.ciempty{font-size:10.5px;color:var(--ink3);padding:6px 0;letter-spacing:-.02em}
+.cinote{font-size:9px;color:var(--ink3);margin-top:5px;letter-spacing:-.02em;line-height:1.45}
+.cycchip{cursor:pointer}
+.cycchip:active{background:#F1E8DE}

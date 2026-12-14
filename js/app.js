@@ -1007,6 +1007,18 @@ document.addEventListener('click', function (e) {
   if (act === 'save-military') { saveMilitaryModal(); return; }
   if (act === 'asset-tab') { UI.assetTab = el.getAttribute('data-v') || 'savings'; render(); return; }
   if (act === 'asset-range') { UI.assetRange = el.getAttribute('data-v') || 'day'; render(); return; }
+  if (act === 'card-cycle') {
+    var ck = el.getAttribute('data-key') || '';
+    UI.cardOpen = UI.cardOpen || {};
+    UI.cardOpen[ck] = !UI.cardOpen[ck];
+    render();
+    if (el.getAttribute('data-jump') && UI.cardOpen[ck]) {
+      var ct = null;
+      try { ct = document.querySelector('.cycpanel[data-key="' + ck + '"]'); } catch (e) { ct = null; }
+      if (ct && ct.scrollIntoView) { try { ct.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e2) { ct.scrollIntoView(); } }
+    }
+    return;
+  }
   if (act === 'main-view') { UI.mainView = el.getAttribute('data-v') || 'expense'; render(); return; }
   if (act === 'asset-add') { openAssetItemModal(el.getAttribute('data-kind'), null); return; }
   if (act === 'asset-edit') { openAssetItemModal(el.getAttribute('data-kind'), el.getAttribute('data-id')); return; }

@@ -13,6 +13,7 @@ var UI = {
   gauge: 'prev',
   assetTab: 'savings',
   mainView: 'expense',
+  cardOpen: {},
   mpy: Number(thisYM().slice(0, 4))
 };
 
@@ -101,7 +102,7 @@ function totalAssetTrendChart(rows, range, curTotal) {
   var pts = ptsRaw.map(function (x, idx) {
     var px = ptsRaw.length === 1 ? W / 2 : padX + (idx / (ptsRaw.length - 1)) * (W - padX * 2);
     var py = ptsRaw.length === 1 ? H / 2 : padY + (1 - (x.v - minV) / span) * (H - padY * 2);
-    return { x: Number(px.toFixed(1)), y: Number(py.toFixed(1)), lb: x.lb, v: x.v };
+    return { x: Number(px.toFixed(1)), y: Number(py.toFixed(1)), lb: x.lb, d: x.d, v: x.v };
   });
   var poly = pts.map(function (p) { return p.x + ',' + p.y; }).join(' ');
   var area = pts.length > 1 ? ('M' + pts[0].x + ',' + H + ' ' + pts.map(function (p) { return 'L' + p.x + ',' + p.y; }).join(' ') + ' L' + pts[pts.length - 1].x + ',' + H + ' Z') : '';
@@ -114,12 +115,7 @@ function totalAssetTrendChart(rows, range, curTotal) {
         var on = range === t.k;
         return '<button data-act="asset-range" data-v="' + t.k + '" style="margin-left:0;border:0;border-radius:8px;padding:5px 11px;font-size:11px;font-weight:800;cursor:pointer;background:' + (on ? '#fff' : 'transparent') + ';color:' + (on ? '#2D241E' : '#8A7E75') + ';box-shadow:' + (on ? '0 1px 3px rgba(0,0,0,.08)' : 'none') + '">' + t.lb + '</button>';
       }).join('') + '</div></div>' +
-    '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:86px;display:block;overflow:visible">' +
-      '<line x1="0" y1="' + (H / 2) + '" x2="' + W + '" y2="' + (H / 2) + '" stroke="#EFE6DC" stroke-dasharray="3 3"/>' +
-      (area ? '<path d="' + area + '" fill="#5C8A5518"/>' : '') +
-      (pts.length > 1 ? '<polyline fill="none" stroke="#5C8A55" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="' + poly + '"/>' : '') +
-      pts.map(function (p) { return '<circle cx="' + p.x + '" cy="' + p.y + '" r="3" fill="#fff" stroke="#5C8A55" stroke-width="2"/>'; }).join('') +
-    '</svg>' +
+    chartSvg(pts, W, H, '#5C8A55', range, area, poly) +
     '<div class="mnote" style="display:flex;justify-content:space-between;margin-top:2px">' +
       '<span>' + esc(first.lb) + '</span>' +
       '<span>최저 ' + shortWon(minV) + ' · 최고 ' + shortWon(maxV) + '</span>' +
@@ -149,12 +145,7 @@ function assetLineChart(rows, title, stroke) {
   var first = pts[0];
   return '<div class="cc" style="margin-bottom:10px;background:#FFFBF6">' +
     '<div class="cch"><b>📉 ' + esc(title) + '</b><span class="cd">' + last.d.slice(5).replace('-', '.') + ' · ' + comma(last.v) + '원 (' + (last.r >= 0 ? '+' : '') + last.r.toFixed(2) + '%)</span></div>' +
-    '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:86px;display:block;overflow:visible">' +
-      '<line x1="0" y1="' + (H / 2) + '" x2="' + W + '" y2="' + (H / 2) + '" stroke="#EFE6DC" stroke-dasharray="3 3"/>' +
-      (area ? '<path d="' + area + '" fill="' + stroke + '18"/>' : '') +
-      (pts.length > 1 ? '<polyline fill="none" stroke="' + stroke + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="' + poly + '"/>' : '') +
-      pts.map(function (p) { return '<circle cx="' + p.x + '" cy="' + p.y + '" r="3" fill="#fff" stroke="' + stroke + '" stroke-width="2"/>'; }).join('') +
-    '</svg>' +
+    chartSvg(pts, W, H, stroke, 'day', area, poly) +
     '<div class="mnote" style="display:flex;justify-content:space-between;margin-top:2px">' +
       '<span>시작 ' + first.d.slice(5).replace('-', '.') + '</span>' +
       '<span>최저 ' + comma(minV) + ' · 최고 ' + comma(maxV) + '</span>' +
@@ -162,6 +153,241 @@ function assetLineChart(rows, title, stroke) {
     '</div>' +
   '</div>';
 }
+
+/* ---------------- 그래프 추이 점 터치 · 클릭 툴팁 ----------------
+   부부 탭 추이 그래프의 점(일별 기록)을 손가락으로 누르면
+   그 날짜와 금액을 바로 볼 수 있게 한다. (아이폰 세로 스크롤은 그대로) */
+var CHART_WD = ['일', '월', '화', '수', '목', '금', '토'];
+var chartTipEl = null;
+var chartTipDot = null;
+var chartPtrId = null;
+
+function chartSvg(pts, W, H, stroke, range, area, poly) {
+  return '<svg class="trendsvg" viewBox="0 0 ' + W + ' ' + H + '" data-col="' + stroke + '" data-range="' + (range || 'day') + '"' +
+    ' style="width:100%;height:86px;display:block;overflow:visible;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none">' +
+    '<rect class="chit" x="0" y="0" width="' + W + '" height="' + H + '" fill="transparent" pointer-events="all"></rect>' +
+    '<line class="cguide" x1="0" y1="0" x2="0" y2="' + H + '" stroke="' + stroke + '" stroke-width="1" stroke-dasharray="2 3" visibility="hidden"></line>' +
+    '<line x1="0" y1="' + (H / 2) + '" x2="' + W + '" y2="' + (H / 2) + '" stroke="#EFE6DC" stroke-dasharray="3 3"></line>' +
+    (area ? '<path d="' + area + '" fill="' + stroke + '18"></path>' : '') +
+    (poly ? '<polyline fill="none" stroke="' + stroke + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="' + poly + '"></polyline>' : '') +
+    chartDots(pts, stroke) +
+    '</svg>';
+}
+
+function chartDots(pts, stroke) {
+  return (pts || []).map(function (p, i) {
+    var hasR = (p.r !== undefined && p.r !== null && p.r !== '' && isFinite(Number(p.r)));
+    return '<circle class="cpt" data-i="' + i + '" data-x="' + p.x + '" data-y="' + p.y + '"' +
+      ' data-d="' + esc(p.d || '') + '" data-v="' + num(p.v) + '"' + (hasR ? ' data-r="' + Number(p.r) + '"' : '') +
+      ' cx="' + p.x + '" cy="' + p.y + '" r="3" fill="#fff" stroke="' + stroke + '" stroke-width="2"' +
+      ' style="cursor:pointer"></circle>';
+  }).join('');
+}
+
+function chartDateLabel(iso) {
+  var s = String(iso || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  var y = Number(s.slice(0, 4)), m = Number(s.slice(5, 7)), d = Number(s.slice(8, 10));
+  var wd = CHART_WD[new Date(y, m - 1, d).getDay()] || '';
+  return (y === new Date().getFullYear() ? '' : y + '년 ') + m + '월 ' + d + '일' + (wd ? ' (' + wd + ')' : '');
+}
+
+function chartTipNode() {
+  if (chartTipEl && chartTipEl.parentNode) return chartTipEl;
+  chartTipEl = document.createElement('div');
+  chartTipEl.className = 'pttip';
+  chartTipEl.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(chartTipEl);
+  return chartTipEl;
+}
+
+function chartHideTip() {
+  if (chartTipEl) {
+    chartTipEl.hidden = true;
+    chartTipEl.className = 'pttip';
+    chartTipEl.style.visibility = 'hidden';
+  }
+  chartTipDot = null;
+}
+
+function chartReset(svg) {
+  if (!svg) return;
+  var col = svg.getAttribute('data-col') || '#5C8A55';
+  var dots = svg.querySelectorAll('.cpt');
+  for (var i = 0; i < dots.length; i++) {
+    dots[i].setAttribute('r', '3');
+    dots[i].setAttribute('fill', '#fff');
+    dots[i].setAttribute('stroke', col);
+    dots[i].setAttribute('stroke-width', '2');
+  }
+  var g = svg.querySelector('.cguide');
+  if (g) g.setAttribute('visibility', 'hidden');
+}
+
+function chartResetAll() {
+  var svgs = document.querySelectorAll('svg.trendsvg');
+  for (var i = 0; i < svgs.length; i++) chartReset(svgs[i]);
+  chartTipDot = null;
+}
+
+function chartDismiss() {
+  chartHideTip();
+  chartResetAll();
+}
+
+/* 화면 좌표 → 그래프 안쪽 좌표 (viewBox 기준) */
+function chartViewX(svg, clientX, clientY) {
+  try {
+    if (svg.getScreenCTM && svg.createSVGPoint) {
+      var ctm = svg.getScreenCTM();
+      if (ctm) {
+        var pt = svg.createSVGPoint();
+        pt.x = clientX; pt.y = clientY;
+        var out = pt.matrixTransform(ctm.inverse());
+        if (isFinite(out.x)) return out.x;
+      }
+    }
+  } catch (e) {}
+  var vb = String(svg.getAttribute('viewBox') || '0 0 300 76').split(/[\s,]+/);
+  var vw = num(vb[2]) || 300, vh = num(vb[3]) || 76;
+  var r = svg.getBoundingClientRect();
+  var scale = Math.min(r.width / vw, r.height / vh) || 1;
+  var offX = (r.width - vw * scale) / 2;
+  return (clientX - r.left - offX) / scale;
+}
+
+/* 손가락 위치에서 가장 가까운 점 (가로 거리 기준 — 세로로는 넉넉하게) */
+function chartNearest(svg, clientX, clientY) {
+  if (!svg) return null;
+  var dots = svg.querySelectorAll('.cpt');
+  if (!dots.length) return null;
+  var vx = chartViewX(svg, clientX, clientY);
+  var best = null, bd = Infinity;
+  for (var i = 0; i < dots.length; i++) {
+    var x = num(dots[i].getAttribute('data-x'));
+    var dist = Math.abs(x - vx);
+    if (dist < bd) { bd = dist; best = dots[i]; }
+  }
+  return best;
+}
+
+function chartSelect(dot) {
+  if (!dot) return;
+  if (chartTipDot === dot) return;
+  var svg = dot.ownerSVGElement || (dot.parentNode && dot.parentNode.ownerSVGElement) || dot.parentNode;
+  if (!svg) return;
+  chartReset(svg);
+  var col = svg.getAttribute('data-col') || '#5C8A55';
+  dot.setAttribute('r', '5.6');
+  dot.setAttribute('fill', col);
+  dot.setAttribute('stroke', '#fff');
+  dot.setAttribute('stroke-width', '2.4');
+  var g = svg.querySelector('.cguide');
+  if (g) {
+    var vb = String(svg.getAttribute('viewBox') || '0 0 300 76').split(/[\s,]+/);
+    var H = num(vb[3]) || 76;
+    var px = num(dot.getAttribute('data-x')), py = num(dot.getAttribute('data-y'));
+    g.setAttribute('x1', px); g.setAttribute('x2', px);
+    g.setAttribute('y1', Math.max(0, py)); g.setAttribute('y2', H);
+    g.setAttribute('stroke', col);
+    g.setAttribute('visibility', 'visible');
+  }
+  chartTipDot = dot;
+  chartShowTip(svg, dot);
+}
+
+function chartShowTip(svg, dot) {
+  var el = chartTipNode();
+  var range = svg.getAttribute('data-range') || 'day';
+  var tag = range === 'week' ? '주별' : (range === 'quarter' ? '분기별' : '');
+  var rRaw = dot.getAttribute('data-r');
+  var html = '<i class="dt">' + esc(chartDateLabel(dot.getAttribute('data-d'))) + (tag ? ' · ' + tag : '') + '</i>' +
+    '<b>' + comma(num(dot.getAttribute('data-v'))) + '원</b>';
+  if (rRaw !== null && rRaw !== '' && isFinite(Number(rRaw))) {
+    var r = Number(rRaw);
+    html += '<span class="rt" style="color:' + (r >= 0 ? '#9AD79A' : '#FFB1A4') + '">' + (r >= 0 ? '+' : '') + r.toFixed(2) + '%</span>';
+  }
+  el.innerHTML = html;
+  el.className = 'pttip';
+  el.hidden = false;
+  el.style.visibility = 'hidden';
+  el.style.left = '0px';
+  el.style.top = '0px';
+  el.style.transform = 'translate(-50%,-100%)';
+
+  var dr = dot.getBoundingClientRect();
+  var cx = dr.left + dr.width / 2;
+  var cy = dr.top + dr.height / 2;
+  var vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 360;
+  var vh = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 640;
+  var tw = el.offsetWidth || 120;
+  var th = el.offsetHeight || 46;
+  var below = (cy - th - 16) < 8;
+  var left = cx;
+  var top = below ? (cy + 14) : (cy - 12);
+  var half = tw / 2 + 8;
+  if (left - half < 0) left = half;
+  if (left + half > vw) left = vw - half;
+  if (below) top = Math.min(top, vh - th - 8);
+  el.style.left = Math.round(left) + 'px';
+  el.style.top = Math.round(top) + 'px';
+  el.style.transform = 'translate(-50%,' + (below ? '0' : '-100%') + ')';
+  el.className = 'pttip' + (below ? ' below' : '');
+  el.style.visibility = 'visible';
+}
+
+function chartSvgOf(e) {
+  var t = e && e.target;
+  if (!t) return null;
+  if (t.closest) return t.closest('svg.trendsvg');
+  return null;
+}
+
+function chartPointerDown(e) {
+  var svg = chartSvgOf(e);
+  if (!svg) { chartDismiss(); return; }
+  chartPtrId = (e.pointerId === undefined ? null : e.pointerId);
+  chartSelect(chartNearest(svg, e.clientX, e.clientY));
+}
+
+function chartPointerMove(e) {
+  var svg = chartSvgOf(e);
+  if (!svg) return;
+  if (chartPtrId !== null && e.pointerId !== undefined && e.pointerId !== chartPtrId) return;
+  chartSelect(chartNearest(svg, e.clientX, e.clientY));
+}
+
+function chartPointerEnd() { chartPtrId = null; }
+
+function chartTouchStart(e) {
+  var t = e.touches && e.touches[0];
+  var svg = chartSvgOf(e);
+  if (!t || !svg) { chartDismiss(); return; }
+  chartSelect(chartNearest(svg, t.clientX, t.clientY));
+}
+function chartTouchMove(e) {
+  var t = e.touches && e.touches[0];
+  var svg = chartSvgOf(e);
+  if (!t || !svg) return;
+  chartSelect(chartNearest(svg, t.clientX, t.clientY));
+}
+
+(function chartBind() {
+  if (typeof document === 'undefined' || !document.addEventListener) return;
+  if (typeof window !== 'undefined' && window.PointerEvent) {
+    document.addEventListener('pointerdown', chartPointerDown, { passive: true });
+    document.addEventListener('pointermove', chartPointerMove, { passive: true });
+    document.addEventListener('pointerup', chartPointerEnd, { passive: true });
+    document.addEventListener('pointercancel', chartPointerEnd, { passive: true });
+  } else {
+    document.addEventListener('touchstart', chartTouchStart, { passive: true });
+    document.addEventListener('touchmove', chartTouchMove, { passive: true });
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('scroll', chartDismiss, true);
+    window.addEventListener('resize', chartDismiss);
+  }
+})();
 
 function emptyBox(title, desc, acts) {
   return '<div class="empty"><span class="big">🐷</span><h3>' + esc(title) + '</h3><p>' + desc + '</p>' +
@@ -573,6 +799,41 @@ function viewCouple() {
 }
 
 /* ---------------- 개인 탭 ---------------- */
+/* 카드 결제주기 이용 내역 펼침 패널 */
+function cardCyclePanel(cyc, info, actualAmt, hasActual, key) {
+  var r = (info && info.range) || (cyc && cyc.range) || null;
+  if (!r || !r.start || !r.pay) {
+    return '<div class="cycpanel" data-key="' + esc(key || '') + '"><div class="ciempty">결제일·이용기간을 먼저 설정해 주세요.</div></div>';
+  }
+  var rows = (info && info.rows) || [];
+  var h = '<div class="cycpanel" data-key="' + esc(key || '') + '">' +
+    '<div class="cihd"><b>' + md(r.start) + ' ~ ' + md(r.end) + ' 이용분</b><span>' + md(r.pay) + ' 결제</span></div>';
+  if (!rows.length) {
+    h += '<div class="ciempty">이 결제주기에 이 카드로 쓴 내역이 없어요.</div>';
+  } else {
+    h += rows.map(function (x) {
+      var memoTxt = x.memo ? x.memo : (x.cat || '지출');
+      var instTxt = (num(x.total) > 1) ? ' <span class="ciinst">' + x.idx + '/' + x.total + '할부</span>' : '';
+      return '<button class="cirow" data-act="edit" data-id="' + esc(x.id) + '">' +
+        '<span class="cid">' + md(x.date) + '</span>' +
+        '<span class="cim"><b>' + esc(memoTxt) + '</b><i>' +
+          esc(x.cat || '') + (x.sub ? ' · ' + esc(x.sub) : '') +
+          (x.refund ? ' <span class="pay rfb">↩️ 환불</span>' : '') +
+          (x.shared ? ' <span class="shb">공동</span>' : ' <span class="pb">개인</span>') +
+          instTxt + '</i></span>' +
+        '<span class="cia' + (x.refund ? ' rf' : '') + '">' + (x.refund ? '+' : '−') + comma(Math.abs(num(x.amount))) + '<em>원</em></span>' +
+      '</button>';
+    }).join('');
+  }
+  h += '<div class="citot"><span>합계 <b>' + rows.length + '건</b></span><b>' + comma((info && info.total) || 0) + '원</b></div>';
+  if (hasActual && num(actualAmt) !== num(info && info.total)) {
+    h += '<div class="cinote">실제 결제액은 ' + comma(actualAmt) + '원으로 기록되어 있어요 (합계와 ' + comma(Math.abs(num(actualAmt) - num(info && info.total))) + '원 차이)</div>';
+  }
+  h += '<div class="cinote">이용기간 내 사용분이 ' + md(r.pay) + '에 청구돼요. 항목을 누르면 그 내역을 열어 볼 수 있어요.</div>';
+  h += '</div>';
+  return h;
+}
+
 function viewPerson(p) {
   var ym = UI.ym;
   var name = PEOPLE[p];
@@ -608,14 +869,21 @@ function viewPerson(p) {
     var hasActual = actualMap.hasOwnProperty(c.id);
     var cardPayAmt = hasActual ? num(actualMap[c.id]) : cyc.used;
     billingTotal += cardPayAmt;
-    billingDetails.push({ short: c.name.replace(name + ' ', ''), amt: cardPayAmt, actual: hasActual });
+    billingDetails.push({ id: c.id, short: c.name.replace(name + ' ', ''), amt: cardPayAmt, actual: hasActual });
+    var cycRows = cardCycleRows(c.name, ym);
+    var openKey = c.id + '|' + ym;
+    var isOpen = !!(UI.cardOpen && UI.cardOpen[openKey]);
     ccHtml += '<div class="cc">' +
       '<div class="cch"><b>' + esc(c.name) + '</b><span class="cd">결제일 ' + (cfg.statementDay || '-') + '일</span></div>' +
       miniGauge('① 총 이용한도', usedAll, totalLimit) +
-      miniGauge('② ' + payMon + '월 결제주기', cyc.used, monthLimit) +
-      '<div class="mnote">' + (cyc.range ? md(cyc.range.start) + ' ~ ' + md(cyc.range.end) + ' 이용분 · 결제일 ' + md(cyc.range.pay || cyc.range.end) : '결제일·이용기간을 설정해 주세요') +
-        (hasActual ? ' · 실결제 ' + comma(cardPayAmt) + '원' : '') +
-        (num(cfg.priorUsed) ? ' · 기존 누적 ' + comma(cfg.priorUsed) + '원 포함' : '') + '</div>' +
+      '<div class="cycwrap' + (isOpen ? ' on' : '') + '" data-act="card-cycle" data-key="' + esc(openKey) + '" role="button" aria-expanded="' + (isOpen ? 'true' : 'false') + '">' +
+        miniGauge('② ' + payMon + '월 결제주기', cyc.used, monthLimit) +
+        '<div class="mnote">' + (cyc.range ? md(cyc.range.start) + ' ~ ' + md(cyc.range.end) + ' 이용분 · 결제일 ' + md(cyc.range.pay || cyc.range.end) : '결제일·이용기간을 설정해 주세요') +
+          (hasActual ? ' · 실결제 ' + comma(cardPayAmt) + '원' : '') +
+          (num(cfg.priorUsed) ? ' · 기존 누적 ' + comma(cfg.priorUsed) + '원 포함' : '') + '</div>' +
+        '<div class="cycmor">' + (isOpen ? '이용 내역 접기 ▴' : '이용 내역 ' + cycRows.rows.length + '건 보기 ▾') + '</div>' +
+      '</div>' +
+      (isOpen ? cardCyclePanel(cyc, cycRows, cardPayAmt, hasActual, openKey) : '') +
     '</div>';
   });
 
@@ -626,7 +894,8 @@ function viewPerson(p) {
     '<div class="cbhead"><span class="nm">' + billingTitle + '</span>' +
       '<b style="font-size:18px;color:var(--ink,#2d241e);letter-spacing:-.02em">' + comma(billingTotal) + '원</b></div>' +
     '<div class="ckrow" style="margin-top:6px;padding-top:8px">' + billingDetails.map(function (b) {
-      return '<span class="ckchip' + (b.amt ? '' : ' zero') + '">' + esc(b.short) + ' <b>' + comma(b.amt) + '원</b></span>';
+      return '<span class="ckchip cycchip' + (b.amt ? '' : ' zero') + '" data-act="card-cycle" data-key="' + esc(b.id + '|' + ym) + '" data-jump="1" role="button">' +
+        esc(b.short) + ' <b>' + comma(b.amt) + '원</b></span>';
     }).join('') + '</div>' +
   '</section>';
 
@@ -753,6 +1022,7 @@ function filterChips(list) {
 
 /* ---------------- render ---------------- */
 function render() {
+  if (typeof chartHideTip === 'function') chartHideTip();
   var v = document.getElementById('view');
   var html = '';
   if (UI.tab === 'main') html = viewMain();
