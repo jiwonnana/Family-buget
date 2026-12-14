@@ -829,7 +829,7 @@ function cardCyclePanel(cyc, info, actualAmt, hasActual, key) {
   if (hasActual && num(actualAmt) !== num(info && info.total)) {
     h += '<div class="cinote">실제 결제액은 ' + comma(actualAmt) + '원으로 기록되어 있어요 (합계와 ' + comma(Math.abs(num(actualAmt) - num(info && info.total))) + '원 차이)</div>';
   }
-  h += '<div class="cinote">이용기간 내 사용분이 ' + md(r.pay) + '에 청구돼요. 항목을 누르면 그 내역을 열어 볼 수 있어요.</div>';
+  h += '<div class="cinote">이용기간 내 사용분이 ' + md(r.pay) + '에 청구돼요 · 항목을 누르면 내역이 열려요</div>';
   h += '</div>';
   return h;
 }
