@@ -59,7 +59,12 @@ function closeSheet() {
 function getLocalDoc() {
   return {
     app: APP_NAME, version: DOC_VERSION, settings: DB.settings, txns: DB.txns,
-    fund: DB.fund, deleted: DB.deleted, updatedAt: DB.updatedAt
+    fund: DB.fund, deleted: DB.deleted, updatedAt: DB.updatedAt,
+    /* 자산·계좌도 함께 실어야 부부 탭 납입·메인 저축 연동·자산 수정이 공유 저장소에 남는다 */
+    savingInfo: DB.savingInfo, assets: DB.assets,
+    savingAccounts: DB.savingAccounts, fundAccounts: DB.fundAccounts, pensionAccounts: DB.pensionAccounts,
+    militaryAccounts: DB.militaryAccounts, emergencyLogs: DB.emergencyLogs,
+    fundHistory: DB.fundHistory, pensionHistory: DB.pensionHistory, assetHistory: DB.assetHistory
   };
 }
 function applyRemoteDoc(data, at, opts) {
@@ -277,6 +282,9 @@ function renderEditor() {
     if (ed.owner !== '부부') {
       h += '<div class="note">' + PEOPLE[ed.owner] + ' 개인 내역으로 저장돼요.</div>';
     }
+    if (type === 'saving') {
+      h += '<div class="note">저장하면 부부 탭 자산의 해당 계좌 잔액에도 함께 반영돼요. 수정·삭제하면 바뀐 차이만큼 되돌려요. 계좌가 여러 개면 메모에 계좌명을 적어 주세요.</div>';
+    }
   }
 
   h += '<div class="io2" style="margin-top:12px">' +
@@ -336,23 +344,30 @@ function saveEditor() {
     method: ed.type === 'expense' ? ed.method : CASH_NAME,
     owner: owner, memo: ed.memo, created: new Date().toISOString()
   });
+  var prevRec = null;
   if (ed.id) {
-    for (var i = 0; i < DB.txns.length; i++) if (DB.txns[i].id === ed.id) { DB.txns[i] = rec; break; }
+    for (var i = 0; i < DB.txns.length; i++) if (DB.txns[i].id === ed.id) { prevRec = DB.txns[i]; DB.txns[i] = rec; break; }
   } else {
     DB.txns.push(rec);
-    if (rec.type === 'saving') syncSavingToAsset(rec);
   }
+  /* 저축이면 계좌 잔액에 차이만큼 반영(수정은 이전 효과 되돌리기 + 새 효과) */
+  syncSavingToAsset(rec, prevRec);
   if (!ed.keepView && ed.date.slice(0, 7) !== UI.ym) UI.ym = ed.date.slice(0, 7);
   var wasEdit = !!ed.id;
-  commit(wasEdit ? '수정했어요' : (refund ? '환불을 저장했어요 · ' + comma(rec.amount) + '원' : '저장했어요 · ' + comma(rec.amount) + '원'));
+  var savedMsg = wasEdit ? '수정했어요' : (refund ? '환불을 저장했어요 · ' + comma(rec.amount) + '원' : '저장했어요 · ' + comma(rec.amount) + '원');
+  if (rec.type === 'saving' && SAVING_ACCOUNT_KIND[rec.cat] && !savingAccountFor(rec.cat, rec.memo)) savedMsg += ' · 계좌 미특정(잔액 그대로)';
+  commit(savedMsg);
   closeSheet();
 }
 function deleteEditing() {
   if (!ed || !ed.id) return;
   var id = ed.id;
   confirmDlg('내역을 지울까요?', '지운 내역은 되돌릴 수 없어요.', '지우기', function () {
+    var oldRec = null;
+    for (var i = 0; i < DB.txns.length; i++) if (DB.txns[i].id === id) { oldRec = DB.txns[i]; break; }
     DB.txns = DB.txns.filter(function (t) { return t.id !== id; });
     DB.deleted = (DB.deleted || []).concat([{ id: id, at: Date.now() }]).slice(-300);
+    syncSavingToAsset(null, oldRec);
     commit('지웠어요');
     closeSheet();
   }, true);
@@ -453,33 +468,116 @@ function saveSettings() {
   commit('설정을 저장했어요');
 }
 
-/* ---------------- 자산 상세 관리 & 메인 저축 연동 ---------------- */
-function syncSavingToAsset(rec) {
-  if (!rec || rec.type !== 'saving') return;
-  if (rec.cat === '적금') {
-    DB.savingAccounts = DB.savingAccounts || [];
-    var tgt = DB.savingAccounts.find(function (x) { return x.status === 'active'; });
-    if (tgt) tgt.balance = num(tgt.balance) + num(rec.amount);
-  } else if (rec.cat === '펀드') {
-    DB.fundAccounts = DB.fundAccounts || [];
-    var fTgt = DB.fundAccounts.find(function (x) { return x.status === 'active'; });
-    if (fTgt) { fTgt.principal = num(fTgt.principal) + num(rec.amount); fTgt.value = num(fTgt.value) + num(rec.amount); }
-  } else if (rec.cat === '연저펀') {
-    DB.pensionAccounts = DB.pensionAccounts || [];
-    var pTgt = DB.pensionAccounts.find(function (x) { return x.status === 'active'; });
-    if (pTgt) pTgt.balance = num(pTgt.balance) + num(rec.amount);
-  } else if (rec.cat === '비상금') {
-    DB.emergencyLogs = DB.emergencyLogs || [];
-    DB.emergencyLogs.unshift({
-      id: 'emg_' + uid(),
-      date: rec.date,
-      bank: rec.memo || '비상금 통장',
-      kind: 'in',
-      amount: num(rec.amount),
-      memo: rec.memo || '저축 입금',
-      txnId: rec.id
-    });
+/* ---------------- 자산 상세 관리 & 메인 저축 연동 ----------------
+   계좌 잔액을 직접 바꾸는 경로는 두 곳뿐이다.
+   1) 부부 탭 납입 모달(saveAssetDepositModal) · 비상금 입출금 모달(saveAssetItemModal)
+      → 계좌를 먼저 올린 뒤 txn 을 DB.txns 에 직접 넣기만 하고 이 함수를 부르지 않는다.
+   2) 메인 ➕ 저축 입력·수정·삭제(saveEditor · deleteEditing)
+      → syncSavingToAsset(rec, prevRec) 로 '이전 효과 되돌리기 + 새 효과 반영'만 한다.
+   그래서 어느 경로로 만든 저축 내역이든 수정·삭제하면 차이만큼만 움직여 이중 반영이 없다. */
+var SAVING_ACCOUNT_KIND = { '적금': 'savingAccounts', '펀드': 'fundAccounts', '연저펀': 'pensionAccounts', '군인공제회': 'militaryAccounts' };
+
+function activeAccountsOf(kind) {
+  var arr = DB[kind];
+  return Array.isArray(arr) ? arr.filter(function (x) { return x && (x.status || 'active') === 'active'; }) : [];
+}
+/* active 계좌가 하나면 그 계좌, 여러 개면 메모에 계좌명이 들어간 계좌 하나로 특정한다. 못 찾으면 null */
+function savingAccountFor(cat, memo) {
+  var kind = SAVING_ACCOUNT_KIND[cat];
+  if (!kind) return null;
+  var act = activeAccountsOf(kind);
+  if (act.length === 1) return act[0];
+  if (act.length > 1) {
+    var m = String(memo || '').trim();
+    if (!m) return null;
+    var hits = act.filter(function (x) { return x.name && m.indexOf(String(x.name)) >= 0; });
+    if (hits.length === 1) return hits[0];
   }
+  return null;
+}
+function sumActiveBalance(kind) {
+  var t = 0;
+  activeAccountsOf(kind).forEach(function (x) { t += num(x.balance); });
+  return t;
+}
+/* savingInfo.balance 는 적금 계좌 합계와 맞춘다(계좌가 있으면 총액 계산은 계좌 목록을 쓴다) */
+function syncSavingInfoBalance() {
+  if (!DB.savingInfo) return;
+  if (!activeAccountsOf('savingAccounts').length) return;
+  DB.savingInfo.balance = sumActiveBalance('savingAccounts');
+}
+function emergencyLogOfTxn(txnId) {
+  var logs = DB.emergencyLogs || [];
+  for (var i = 0; i < logs.length; i++) if (logs[i] && logs[i].txnId && logs[i].txnId === txnId) return logs[i];
+  return null;
+}
+/* 자산 계좌에 delta(원) 반영. 계좌를 특정하지 못하면 false */
+function applySavingAmount(cat, memo, delta) {
+  if (!delta) return false;
+  var acct = savingAccountFor(cat, memo);
+  if (!acct) return false;
+  if (cat === '적금') {
+    acct.balance = num(acct.balance) + delta;
+    syncSavingInfoBalance();
+  } else if (cat === '펀드') {
+    /* 부부 탭 '입금(저축 연동)'과 같은 동작 — 원금과 평가금액을 함께 올린다(평가는 다음 시세 반영 때 다시 계산) */
+    acct.principal = num(acct.principal) + delta;
+    acct.value = num(acct.value) + delta;
+  } else if (cat === '연저펀') {
+    acct.balance = num(acct.balance) + delta;
+  } else if (cat === '군인공제회') {
+    acct.balance = num(acct.balance) + delta;
+    DB.assets = DB.assets || {};
+    DB.assets.military = sumActiveBalance('militaryAccounts');
+  } else {
+    return false;
+  }
+  return true;
+}
+function addEmergencyForTxn(rec) {
+  DB.emergencyLogs = DB.emergencyLogs || [];
+  DB.emergencyLogs.unshift({
+    id: 'emg_' + uid(),
+    date: rec.date,
+    bank: rec.memo || '비상금 통장',
+    kind: 'in',
+    amount: num(rec.amount),
+    memo: rec.memo || '저축 입금',
+    txnId: rec.id
+  });
+}
+function removeEmergencyForTxn(txnId) {
+  var logs = DB.emergencyLogs || [];
+  var n = logs.length;
+  DB.emergencyLogs = logs.filter(function (x) { return !(x && x.txnId === txnId); });
+  return DB.emergencyLogs.length !== n;
+}
+/* rec: 새 기록(삭제면 null) · prevRec: 바꾸기 전 기록(신규면 null). 계좌에 반영했으면 true */
+function syncSavingToAsset(rec, prevRec) {
+  prevRec = prevRec || null;
+  var touched = false;
+  if (prevRec && prevRec.type === 'saving') {
+    if (prevRec.cat === '비상금') {
+      var linked = emergencyLogOfTxn(prevRec.id);
+      if (rec && rec.type === 'saving' && rec.cat === '비상금') {
+        /* 같은 비상금 내역을 고치면 연결된 입금 기록을 제자리에서 고친다 */
+        if (!linked) return false;
+        linked.date = rec.date;
+        linked.bank = rec.memo || '비상금 통장';
+        linked.amount = num(rec.amount);
+        linked.memo = rec.memo || '저축 입금';
+        return true;
+      }
+      touched = removeEmergencyForTxn(prevRec.id) || touched;
+    } else {
+      touched = applySavingAmount(prevRec.cat, prevRec.memo, -num(prevRec.amount)) || touched;
+    }
+  }
+  if (rec && rec.type === 'saving') {
+    if (rec.cat === '비상금') { addEmergencyForTxn(rec); touched = true; }
+    else touched = applySavingAmount(rec.cat, rec.memo, num(rec.amount)) || touched;
+  }
+  return touched;
 }
 
 function openMilitaryModal() {
@@ -596,6 +694,7 @@ function saveAssetItemModal() {
     };
     if (id) { var i1 = DB.savingAccounts.findIndex(function (x) { return x.id === id; }); if (i1 >= 0) DB.savingAccounts[i1] = obj; }
     else DB.savingAccounts.push(obj);
+    syncSavingInfoBalance();
   } else if (kind === 'military') {
     DB.militaryAccounts = DB.militaryAccounts || [];
     var mobj = {
@@ -634,7 +733,7 @@ function saveAssetItemModal() {
 function deleteAssetItemModal() {
   if (!assetEd || !assetEd.id) return;
   var kind = assetEd.kind, id = assetEd.id;
-  if (kind === 'savings') DB.savingAccounts = (DB.savingAccounts || []).filter(function (x) { return x.id !== id; });
+  if (kind === 'savings') { DB.savingAccounts = (DB.savingAccounts || []).filter(function (x) { return x.id !== id; }); syncSavingInfoBalance(); }
   else if (kind === 'fund') DB.fundAccounts = (DB.fundAccounts || []).filter(function (x) { return x.id !== id; });
   else if (kind === 'pension') DB.pensionAccounts = (DB.pensionAccounts || []).filter(function (x) { return x.id !== id; });
   else if (kind === 'military') DB.militaryAccounts = (DB.militaryAccounts || []).filter(function (x) { return x.id !== id; });
@@ -665,6 +764,8 @@ function saveAssetDepositModal() {
   if (item) {
     if (depEd.kind === 'fund') { item.principal = num(item.principal) + amt; item.value = num(item.value) + amt; }
     else item.balance = num(item.balance) + amt;
+    if (depEd.kind === 'savings') syncSavingInfoBalance();
+    if (depEd.kind === 'military') { DB.assets = DB.assets || {}; DB.assets.military = sumActiveBalance('militaryAccounts'); }
   }
   DB.txns.push(cleanTxn({ id: uid(), date: dt, type: 'saving', scope: 'couple', cat: cat, sub: '', amount: amt, inst: 1, method: CASH_NAME, owner: '부부', memo: ((item && item.name) ? item.name : cat) + (memo ? ' · ' + memo : ''), created: new Date().toISOString() }));
   commit(true); closeSheet(); showToast('납입과 저축 연동을 완료했어요');
