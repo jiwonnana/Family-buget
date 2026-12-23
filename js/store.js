@@ -6,7 +6,7 @@
 var APP_NAME = '우리집 가계부';
 var DOC_VERSION = 2;
 /* 배포 버전 — version.json 의 v 와 반드시 같은 값으로 올립니다 */
-var APP_BUILD = '20261224-1';
+var APP_BUILD = '20261224-2';
 
 /* ---------------- 분류 체계 ----------------
    부부 공동 지출(scope='couple') 중분류 — 순서 고정
@@ -14,6 +14,11 @@ var APP_BUILD = '20261224-1';
 var EXP_CATS = ['식비', '생활비', '교통비', '육아', '헌금', '기타', '고정비', '남편용돈', '체험단'];
 /* 게이지바를 그리지 않는 분류 (지출 집계에는 정상 포함) */
 var NO_GAUGE_CATS = { '남편용돈': true, '체험단': true };
+/* 메인 지출탭 총지출(💸 지출 · 분류별 지출 합계 · 남은 예산 · 공동 지출 합계)에서 빼는 분류.
+   체험단은 선결제 후 페이백·환불을 받는 돈이라 총지출에 넣지 않는다.
+   카드 결제예정액 · 결제주기 · 총 이용한도 · 정산의 카드 사용액 · CSV 에는 그대로 포함한다.
+   남편용돈은 여기 넣지 않는다(기존처럼 총지출에 포함). */
+var EXCLUDE_TOTAL_CATS = { '체험단': true };
 var PERSONAL_CAT = '개인지출';
 var PERSONAL_SUBS = ['모임', '식사', '카페', '간식', '쇼핑', '취미·운동', '기타'];
 var SUBCATS = {
@@ -528,6 +533,16 @@ function sumOf(list, type) {
   for (var i = 0; i < list.length; i++) if (list[i].type === type) s += list[i].amount;
   return s;
 }
+/* 메인 총지출: 지출 중 EXCLUDE_TOTAL_CATS(체험단)를 뺀 합계 */
+function sumExpenseTotal(list) {
+  var s = 0;
+  for (var i = 0; i < list.length; i++) {
+    var t = list[i];
+    if (t.type !== 'expense' || EXCLUDE_TOTAL_CATS[t.cat]) continue;
+    s += t.amount;
+  }
+  return s;
+}
 function sumCat(list, cat) {
   var s = 0;
   for (var i = 0; i < list.length; i++) if (list[i].type === 'expense' && list[i].cat === cat) s += list[i].amount;
@@ -744,7 +759,8 @@ function personalOnly(person, ym) {
 function settlement(ym) {
   var list = monthTxns(ym);
   var couple = list.filter(isShared);
-  var out = { totalShared: sumOf(couple, 'expense'), people: {}, transferTotal: 0 };
+  /* 공동 지출 합계는 총지출 기준(체험단 제외). 카드별 공동 사용액·정산액은 실제 카드 결제 기준이라 체험단 포함 */
+  var out = { totalShared: sumExpenseTotal(couple), people: {}, transferTotal: 0 };
   ['jehun', 'jiwon'].forEach(function (p) {
     var cards = [];
     var paidByCard = 0;

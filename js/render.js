@@ -461,7 +461,8 @@ function viewMain() {
   var ym = UI.ym;
   var all = monthTxns(ym);
   var sh = all.filter(isShared);
-  var exp = sumOf(sh, 'expense'), inc = sumOf(sh, 'income'), sav = sumOf(sh, 'saving');
+  /* 💸 지출 총액·비율·남은 예산·분류별 지출 합계: 체험단(EXCLUDE_TOTAL_CATS)은 빼고 계산 */
+  var exp = sumExpenseTotal(sh), inc = sumOf(sh, 'income'), sav = sumOf(sh, 'saving');
   var free = inc - exp - sav;
   var b = DB.settings.budget;
   var prevYM = shiftYM(ym, -1);
@@ -569,6 +570,7 @@ function viewMain() {
       '<span class="ic" style="background:' + col[0] + '40;color:' + col[1] + '">' + CAT_ICON[cat] + '</span>' +
       '<span class="nm">' + esc(cat) + '</span>' +
       (subs.length ? '<span class="nsub">' + subs.length + '개</span>' : '') +
+      (EXCLUDE_TOTAL_CATS[cat] ? '<span class="excl">총지출 제외</span>' : '') +
       '<span class="num"><b>' + comma(spent) + '</b>원' + (!noGauge && bud > 0 ? ' / ' + comma(bud) : '') + '</span>' +
       '<span class="chev">' + (isOpen ? '▲' : '▼') + '</span></button>';
     if (!noGauge) {
@@ -607,7 +609,7 @@ function viewMain() {
 
   /* 펀드·적금 카드는 부부 탭 자산 상세 관리로 일원화 */
 
-  html += '<p class="hint">중분류를 누르면 <b>소분류 소계 · 결제수단별 합계 · 내역</b>이 펼쳐져요. 금액을 누르면 수정할 수 있어요. 개인지출은 이 게이지에 들어가지 않아요.</p>';
+  html += '<p class="hint">중분류를 누르면 <b>소분류 소계 · 결제수단별 합계 · 내역</b>이 펼쳐져요. 금액을 누르면 수정할 수 있어요. 개인지출은 이 게이지에 들어가지 않아요. 🎁 <b>체험단</b>은 따로 모아 보여 주고 <b>총지출·남은 예산에는 합산하지 않아요</b>(카드 청구액에는 포함).</p>';
   return html;
 }
 
@@ -615,7 +617,8 @@ function viewMain() {
 function viewCouple() {
   var ym = UI.ym;
   var sh = sharedTxns(ym);
-  var exp = sumOf(sh, 'expense'), inc = sumOf(sh, 'income'), sav = sumOf(sh, 'saving');
+  /* 총지출 기준(체험단 제외) — 정산 카드 사용액은 settlement() 안에서 따로 계산 */
+  var exp = sumExpenseTotal(sh), inc = sumOf(sh, 'income'), sav = sumOf(sh, 'saving');
   var st = settlement(ym);
   var html = '';
 

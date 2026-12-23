@@ -266,12 +266,17 @@ function renderEditor() {
       '</div>';
     }
 
+    var exclTotal = !personal && !!EXCLUDE_TOTAL_CATS[ed.cat];
     h += '<div class="note">' + (refund
-      ? '환불은 <b>음수 지출</b>로 저장돼서 이번 달 총지출·분류별 지출·카드 결제예정액에서 그만큼 빠져요. ' +
-        (personal ? '개인 탭에만 보여요.' : '메인·부부 탭에 반영돼요.')
+      ? (exclTotal
+        ? '환불은 <b>음수 지출</b>로 저장돼서 🎁 체험단 소계·카드 결제예정액에서 그만큼 빠져요. 체험단은 총지출에 넣지 않아요. 메인·부부 탭에 반영돼요.'
+        : '환불은 <b>음수 지출</b>로 저장돼서 이번 달 총지출·분류별 지출·카드 결제예정액에서 그만큼 빠져요. ' +
+          (personal ? '개인 탭에만 보여요.' : '메인·부부 탭에 반영돼요.'))
       : (personal
         ? '개인지출은 <b>메인 게이지에 들어가지 않고</b> ' + PEOPLE[ed.owner] + ' 탭에만 쌓여요.'
-        : '공동 지출은 <b>메인·부부 탭</b>에 반영되고, 본인 신용카드로 결제하면 그 카드 한도에도 함께 잡혀요.')) + '</div>';
+        : (exclTotal
+          ? '🎁 체험단은 메인에 따로 보여 주고 <b>총지출·남은 예산에는 합산하지 않아요</b>. 본인 신용카드로 결제하면 그 카드 한도·청구액에는 그대로 잡혀요.'
+          : '공동 지출은 <b>메인·부부 탭</b>에 반영되고, 본인 신용카드로 결제하면 그 카드 한도에도 함께 잡혀요.'))) + '</div>';
   } else {
     var cats = catsFor(type);
     h += '<div class="fld"><div class="lab">분류</div><div class="chips">' +
@@ -906,7 +911,7 @@ function settlementText() {
     });
     if (d.commonForPersonal) lines.push('   (공동체크로 결제한 ' + PEOPLE[p] + ' 개인지출 ' + comma(d.commonForPersonal) + '원 차감)');
   });
-  lines.push('· 공동 지출 합계 ' + comma(st.totalShared) + '원');
+  lines.push('· 공동 지출 합계(🎁 체험단 제외) ' + comma(st.totalShared) + '원');
   lines.push('· 부부 공동통장에서 나갈 카드값 ' + comma(st.people.jehun.paidByCard + st.people.jiwon.paidByCard) + '원');
   return lines.join('\n');
 }
